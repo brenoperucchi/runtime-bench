@@ -6,6 +6,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests import test_v3_runner as V3
+
 ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "docs" / "result.js").read_text()
 NODE = shutil.which("node")
@@ -90,6 +92,39 @@ class ComparePage(unittest.TestCase):
         self.assertIn("compare.html?ids=", app)
         self.assertIn("MAX_COMPARE = 3", app)
         self.assertIn('id="compare-go"', (ROOT / "docs" / "index.html").read_text())
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class DetailPageV3(V3.V3Base):
+    """The detail page drawn from real standard-v3 results (engine timings and stream-only)."""
+
+    def draw(self, **fake):
+        V3.Fake.st.update(fake)
+        self.v3("v3", quality=V3.quality_file(), identity=V3.IDENT)
+        r = subprocess.run([NODE, str(ROOT / "tests" / "js" / "render_result.mjs"), str(ROOT / "docs" / "result.js"), str(self.tmp / "v3.result.json")], capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, r.stderr), (0, ""), r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out["status"], "")                                          # the file loaded and drew
+        return out
+
+    def test_the_needle_and_quality_blocks_are_small_tables_without_ids(self):
+        out = self.draw()
+        text = "\n".join(out["sections"])
+        self.assertIn("Needle", text)
+        self.assertIn("Quality", text)
+        self.assertRegex(text, r"(?m)^9 \| 9 \| 3 \| ")                              # codes found | asked | seeds
+        self.assertIn("goldset | 10 | 12 | 83.3", text)
+        self.assertIn("mfc | 7 | 8 | 87.5", text)
+        self.assertIn("all | 17 | 20 | 85", text)
+        for hidden in ("q003", "q0120", "cdcdcdcd", "llm-bench"):
+            self.assertNotIn(hidden, text)
+        self.assertTrue(any(c.startswith("standard-v3 · decide") for c in out["cards"]))
+        self.assertFalse(any(c.startswith("stream") for c in out["cards"]))
+
+    def test_a_stream_result_warns_on_the_card_and_in_the_speeds_hint(self):
+        out = self.draw(timings=False)
+        self.assertTrue(any(c.startswith("stream") and "not comparable" in c for c in out["cards"]), out["cards"])
+        self.assertIn("derived from the token stream", "\n".join(out["sections"]))
 
 
 if __name__ == "__main__":

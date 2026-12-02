@@ -78,6 +78,29 @@ class RenderedDashboard(unittest.TestCase):
         self.assertNotIn("onerror=alert(1)>", text.replace("&gt;", ""))                  # the attribute text may appear only as escaped text
         self.assertIn("&lt;img", text)
 
+    def v3_row(self, **o):
+        sample = json.loads((ROOT / "docs" / "data.json").read_text())["results"][0]
+        row = dict(sample, protocol="standard-v3", suite="decide", id="results/v3.result.json", speed_source="engine",
+                   needle={"found": 9, "codes": 9, "target_tokens": 1, "prompt_tokens_median": 1, "wall_ms_median": 1},
+                   quality={"n": 20, "right": 17, "instruments": {"goldset": {"n": 12, "right": 10}}})
+        row.update(o)
+        return row
+
+    def test_a_v3_row_shows_its_protocol_and_a_stream_badge_only_for_stream_speeds(self):
+        engine, stream = self.render([self.v3_row()])["perf"], self.render([self.v3_row(speed_source="stream")])["perf"]
+        self.assertIn("v3 decide", engine)
+        self.assertNotIn(">stream<", engine)
+        self.assertIn("v3 decide", stream)
+        self.assertIn(">stream<", stream)
+        self.assertIn("not comparable", stream)
+
+    def test_a_v3_row_made_of_markup_reaches_no_html_unescaped(self):
+        row = self.hostile(self.v3_row())
+        row.update(protocol="standard-v3", speed_source="stream")                        # the two values the page compares against stay real; everything else is markup
+        text = "\n".join(self.render([row]).values())
+        self.assertIn("<tr", text)
+        self.assertNotIn("<img", text)
+
     def test_the_plain_rows_still_render_their_numbers(self):
         sample = json.loads((ROOT / "docs" / "data.json").read_text())["results"][0]
         out = self.render([sample])

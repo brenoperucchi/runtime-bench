@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 import build_site  # noqa: E402
 from strata_bench import core, schema, validate  # noqa: E402
 from tests import test_core as TC  # noqa: E402
+from tests import test_v3_runner as V3  # noqa: E402
 
 
 class Site(unittest.TestCase):
@@ -191,6 +192,64 @@ class Site(unittest.TestCase):
     def test_the_empty_state_builds(self):
         data = build_site.build(self.tmp / "results")
         self.assertEqual((data["count"], data["results"]), (0, []))
+
+
+class V3Rows(V3.V3Base):
+    """standard-v3 results from the runner against the v3 test server: the engine one (with timings) and the stream one (without)."""
+
+    def results(self, **fake):
+        V3.Fake.st.update(fake)
+        self.v3("v3", quality=V3.quality_file(), identity=V3.IDENT)
+        return self.tmp
+
+    def test_a_v3_row_carries_speed_source_needle_and_quality_counts_only(self):
+        r = build_site.build(self.results())["results"][0]
+        self.assertEqual((r["protocol"], r["suite"], r["speed_source"]), ("standard-v3", "decide", "engine"))
+        self.assertEqual(sorted(r["needle"]), ["codes", "found", "prompt_tokens_median", "target_tokens", "wall_ms_median"])
+        self.assertEqual((r["needle"]["found"], r["needle"]["codes"]), (9, 9))
+        self.assertGreater(r["needle"]["prompt_tokens_median"], 1000)
+        self.assertEqual(r["quality"], {"n": 20, "right": 17, "instruments": {"goldset": {"n": 12, "right": 10}, "mfc": {"n": 8, "right": 7}}})
+        self.assertNotIn("q003", json.dumps(r))                                      # no case ids, hashes or runner names on the page
+        self.assertNotIn("cdcdcdcd", json.dumps(r))
+
+    def test_a_stream_result_is_marked_stream(self):
+        r = build_site.build(self.results(timings=False))["results"][0]
+        self.assertEqual(r["speed_source"], "stream")
+        self.assertIsNotNone(r["sizes"]["medium"]["decode_tps"])
+
+    def test_a_v3_result_without_quality_has_null_quality(self):
+        V3.Fake.st["timings"] = True
+        self.v3("noq", identity=V3.IDENT)
+        r = build_site.build(self.tmp)["results"][0]
+        self.assertIsNone(r["quality"])
+        self.assertIsNotNone(r["needle"])
+
+    def test_v1_and_v2_rows_do_not_get_the_v3_keys(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        core.run(self.base, V3.cfg_for(32768), "setup-default", [], "q2", t, V3.IDENT, protocol="standard-v2", suite="quick", host_relation="lan", log=lambda *a: None)
+        r = build_site.build(t)["results"][0]
+        self.assertEqual(r["protocol"], "standard-v2")
+        for k in ("speed_source", "needle", "quality"):
+            self.assertNotIn(k, r)
+
+    def test_the_committed_rows_are_what_the_builder_makes_from_results(self):
+        built = build_site.build(ROOT / "results")
+        mine = {r["id"]: r for r in built["results"]}
+        for old in json.loads((ROOT / "docs" / "data.json").read_text())["results"]:       # the published v1 and v2 rows are unchanged by the v3 keys
+            if old["id"] in mine:
+                self.assertEqual(mine[old["id"]], old, old["id"])
+        for r in built["results"]:
+            if r["protocol"] != "standard-v3":
+                self.assertFalse({"speed_source", "needle", "quality"} & set(r), r["id"])
+
+    def test_the_gate_accepts_the_v3_fixtures(self):
+        for fake in ({}, {"timings": False}):
+            V3.Fake.reset(**fake)
+            d = self.results(**fake)
+            doc = json.loads((d / "v3.result.json").read_text())
+            self.assertEqual(validate.gate(doc), [])
+            (d / "v3.result.json").unlink()
 
 
 if __name__ == "__main__":
