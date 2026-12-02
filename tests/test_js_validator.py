@@ -8,8 +8,9 @@ import threading
 import unittest
 from pathlib import Path
 
-from strata_bench import core, validate
+from strata_bench import core, schema, validate
 from tests import test_core as TC
+from tests.test_v3 import skip_needle, skip_quality, to_stream, v3_from
 
 ROOT = Path(__file__).resolve().parent.parent
 NODE = shutil.which("node")
@@ -54,6 +55,13 @@ class JsParity(unittest.TestCase):
         out = {"ok": ok, "failed": failed, "warnings": warn, "v2 ok": v2, "v2 failed": v2_failed, "v2 agent ok": agent,
                "v2 agent failed": agent_failed, "v2 chat ok": chat, "v2 clients ok": clients, "v2 clients busy": busy,
                "v2 clients failed": clients_failed, "v2 quick": quick, "v2 full": full, "incomplete": inc, "empty": {}}
+        v3 = v3_from(quick)
+        v3s = to_stream(v3)
+        out["v3 engine"], out["v3 stream"] = v3, v3s
+
+        def replace_doc(d, new):
+            d.clear()
+            d.update(new)
 
         def mut(name, fn, base=ok):
             d = copy.deepcopy(base)
@@ -418,6 +426,93 @@ class JsParity(unittest.TestCase):
         mut("v2 prompt hash", lambda d: d["protocol"]["prompt_sha256"].update({"medium.txt": "0" * 64}), v2)
         mut("unicode label", lambda d: d.update(label="résultat ✓ 测试"))
         mut("quote in label with leak", lambda d: d.update(label="it's /usr/local/x"))
+        # standard-v3: the needle and quality blocks, the speed source, and the fields older results must not carry
+        mut("v3 needle skipped", lambda d: replace_doc(d, skip_needle(v3)), v3)
+        mut("v3 needle skipped at the limit", lambda d: replace_doc(d, skip_needle(v3, 32768)), v3)
+        mut("v3 needle skipped with a text context", lambda d: replace_doc(d, skip_needle(v3, "8192")), v3)
+        mut("v3 needle skipped with data", lambda d: (replace_doc(d, skip_needle(v3)), d.update(needle=copy.deepcopy(v3["needle"]))), v3)
+        mut("v3 needle skipped with runs", lambda d: (replace_doc(d, skip_needle(v3)), d["runs"].append(copy.deepcopy(v3["runs"][-1]))), v3)
+        mut("v3 needle skipped bad reason", lambda d: (replace_doc(d, skip_needle(v3)), d["protocol"].update(skipped=[{"block": "needle", "reason": "quality_result_missing"}])), v3)
+        mut("v3 quality skipped", lambda d: replace_doc(d, skip_quality(v3)), v3)
+        mut("v3 quality skipped with data", lambda d: (replace_doc(d, skip_quality(v3)), d.update(quality=copy.deepcopy(v3["quality"]))), v3)
+        mut("v3 quality skipped bad reason", lambda d: (replace_doc(d, skip_quality(v3)), d["protocol"].update(skipped=[{"block": "quality", "reason": "context_too_small"}])), v3)
+        mut("v3 both skipped", lambda d: replace_doc(d, skip_needle(skip_quality(v3))) or d["protocol"].update(skipped=[{"block": "needle", "reason": "context_too_small"}, {"block": "quality", "reason": "quality_result_missing"}]), v3)
+        mut("v3 needle missing", lambda d: d.pop("needle"), v3)
+        mut("v3 quality missing", lambda d: d.pop("quality"), v3)
+        mut("v3 stream decode missing", lambda d: d["runs"][-1]["stream"].pop("decode_tps"), v3s)
+        mut("v3 stream with timings", lambda d: d["runs"][0].update(timings={"prompt_n": 1}), v3s)
+        mut("v3 stream empty timings", lambda d: [r.update(timings={}) for r in d["runs"]], v3s)
+        mut("v3 stream null timings", lambda d: d["runs"][0].update(timings=None), v3s)
+        mut("v3 stream list timings", lambda d: d["runs"][-1].update(timings=[]), v3s)
+        for where in ("needle calibration", "needle run 1", "needle run 3", "needle calibration 1", "needle run", "needle", "needle warmup 2", "needle run 1000"):
+            mut(f"v3 where {where}", lambda d, w=where: d["validity"].update(status="failed", failure={"kind": "crash", "where": w}), v3)
+        mut("v3 stream decode null", lambda d: d["runs"][-1]["stream"].update(decode_tps=None), v3s)
+        mut("v3 engine run says stream", lambda d: d["runs"][0].update(speed_source="stream"), v3)
+        mut("v3 stream run says engine", lambda d: d["runs"][0].update(speed_source="engine"), v3s)
+        mut("v3 speed source missing", lambda d: d["protocol"].pop("speed_source"), v3)
+        mut("v3 speed source bad", lambda d: d["protocol"].update(speed_source="timings"), v3)
+        mut("v3 speed source a list", lambda d: d["protocol"].update(speed_source=["engine"]), v3)
+        mut("v3 run speed source missing", lambda d: d["runs"][-1].pop("speed_source"), v3)
+        mut("v3 run speed source bad", lambda d: d["runs"][0].update(speed_source="x"), v3)
+        mut("v3 run without timings", lambda d: d["runs"][-1].pop("timings"), v3)
+        for name, fn in (("found above codes", lambda d: d["needle"].update(found=10)), ("codes", lambda d: d["needle"].update(codes=8)), ("seeds", lambda d: d["needle"].update(seeds=4)),
+                         ("found negative", lambda d: d["needle"].update(found=-1)), ("found zero", lambda d: d["needle"].update(found=0)),
+                         ("found true", lambda d: d["needle"].update(found=True)), ("summary empty", lambda d: d["needle"].update(prompt_tokens={})),
+                         ("summary a list", lambda d: d["needle"].update(wall_ms=[1])), ("extra key", lambda d: d["needle"].update(answer="x")),
+                         ("run found", lambda d: d["runs"][-1]["needle"].update(found=4)), ("run seed", lambda d: d["runs"][-1]["needle"].update(seed=1)),
+                         ("run codes", lambda d: d["runs"][-1]["needle"].update(codes=2)), ("run extra key", lambda d: d["runs"][-1]["needle"].update(answer="x")),
+                         ("run needle removed", lambda d: d["runs"][-1].pop("needle")), ("run needle a string", lambda d: d["runs"][-1].update(needle="x")),
+                         ("run needle on chat", lambda d: d["runs"][0].update(needle={"seed": 1})), ("one seed missing", lambda d: d["runs"].pop()),
+                         ("seed twice", lambda d: d["runs"][-1].update(index=1)), ("warmup", lambda d: d["runs"][-1].update(kind="warmup")),
+                         ("index a string", lambda d: d["runs"][-1].update(index="3")), ("needle a list", lambda d: d.update(needle=[1])),
+                         ("protocol seeds", lambda d: d["protocol"]["needle"].update(seeds=2)), ("protocol tokens", lambda d: d["protocol"]["needle"].update(max_tokens=64)),
+                         ("protocol missing", lambda d: d["protocol"].pop("needle")), ("protocol extra", lambda d: d["protocol"]["needle"].update(x=1)),
+                         ("protocol a string", lambda d: d["protocol"].update(needle="x"))):
+            mut(f"v3 needle {name}", fn, v3)
+        for name, fn in (("n", lambda d: d["quality"].update(n=21)), ("right", lambda d: d["quality"].update(right=18)), ("right above n", lambda d: d["quality"].update(right=21, failed=[])),
+                         ("instrument right", lambda d: d["quality"]["instruments"]["mfc"].update(right=9)), ("failed short", lambda d: d["quality"].update(failed=["q003"])),
+                         ("failed long", lambda d: d["quality"].update(failed=["q001", "q002", "q003", "q004"])), ("failed a string", lambda d: d["quality"].update(failed="q003")),
+                         ("failed word", lambda d: d["quality"]["failed"].__setitem__(0, "case three")), ("failed q03", lambda d: d["quality"]["failed"].__setitem__(0, "q03")),
+                         ("failed q00003", lambda d: d["quality"]["failed"].__setitem__(0, "q00003")), ("failed newline", lambda d: d["quality"]["failed"].__setitem__(0, "q003\n")),
+                         ("failed arabic digits", lambda d: d["quality"]["failed"].__setitem__(0, "q٣٣٣")), ("failed number", lambda d: d["quality"]["failed"].__setitem__(0, 3)),
+                         ("no instruments", lambda d: d["quality"].update(instruments={})), ("instruments a list", lambda d: d["quality"].update(instruments=[1])),
+                         ("instrument bad name", lambda d: d["quality"]["instruments"].update({"Bad Name": {"n": 0, "right": 0}})),
+                         ("instrument extra key", lambda d: d["quality"]["instruments"]["mfc"].update(prompt="x")), ("hash missing", lambda d: d["quality"].pop("cases_sha256")),
+                         ("hash bad", lambda d: d["quality"].update(cases_sha256="not-hex")), ("n fraction", lambda d: d["quality"].update(n=20.5)),
+                         ("n negative", lambda d: d["quality"].update(n=-20, right=-17)), ("n true", lambda d: d["quality"].update(n=True)),
+                         ("extra model", lambda d: d["quality"].update(model={"family": "x"})), ("extra ran_at", lambda d: d["quality"].update(ran_at="2026-11-01")),
+                         ("runner extra", lambda d: d["quality"]["runner"].update(host="x")), ("quality a string", lambda d: d.update(quality="x")),
+                         ("all right", lambda d: d["quality"].update(right=20, instruments={"goldset": {"n": 12, "right": 12}, "mfc": {"n": 8, "right": 8}}, failed=[])),
+                         ("one instrument", lambda d: d["quality"].update(instruments={"goldset": {"n": 20, "right": 17}})),
+                         ("protocol scoring", lambda d: d["protocol"]["quality"].update(scoring="judge")), ("protocol temperature false", lambda d: d["protocol"]["quality"].update(temperature=False)),
+                         ("protocol missing", lambda d: d["protocol"].pop("quality")), ("protocol extra", lambda d: d["protocol"]["quality"].update(x=1))):
+            mut(f"v3 quality {name}", fn, v3)
+        for name, fn in (("suite quick", lambda d: d["protocol"].update(suite="quick")), ("suite custom", lambda d: d["protocol"].update(suite="custom")),
+                         ("suite missing", lambda d: d["protocol"].pop("suite")), ("suite a list", lambda d: d["protocol"].update(suite=["decide"])),
+                         ("blocks quick", lambda d: d["protocol"].update(blocks=["first-token", "chat"])), ("blocks reordered", lambda d: d["protocol"].update(blocks=["first-token", "chat", "quality", "needle"])),
+                         ("blocks with agent", lambda d: d["protocol"].update(blocks=["first-token", "chat", "agent", "needle", "quality"])),
+                         ("blocks without quality", lambda d: d["protocol"].update(blocks=["first-token", "chat", "needle"])),
+                         ("agent data", lambda d: d["protocol"].update(agent=dict(schema.AGENT_PROTOCOL))), ("clients data", lambda d: d.update(clients=[])),
+                         ("host relation missing", lambda d: d["runner"].pop("host_relation")), ("on the v2 schema", lambda d: d.update(schema="strata-bench/v2")),
+                         ("on the v1 schema", lambda d: d.update(schema="strata-bench/v1")), ("v2 protocol id", lambda d: d["protocol"].update(id="standard-v2")),
+                         ("needle size in sizes", lambda d: d["sizes"].update(needle={"decode_tps": {"median": 1}})), ("sizes with xlong", lambda d: d["sizes"].update(xlong={"decode_tps": {"median": 1}})),
+                         ("sizes without long", lambda d: d["sizes"].pop("long")), ("prompt hash", lambda d: d["protocol"]["prompt_sha256"].update({"medium.txt": "0" * 64})),
+                         ("failed in needle", lambda d: d["validity"].update(status="failed", failure={"kind": "oom", "where": "needle run 2"}) or d["runs"].pop()),
+                         ("failed in needle warmup", lambda d: d["validity"].update(status="failed", failure={"kind": "oom", "where": "needle warmup 1"})),
+                         ("failed without speed source", lambda d: d["validity"].update(status="failed", failure={"kind": "crash", "where": "medium run 1"}) or d["protocol"].pop("speed_source"))):
+            mut(f"v3 {name}", fn, v3)
+        for path, fn in (("needle", lambda d: d.update(needle=copy.deepcopy(v3["needle"]))), ("quality", lambda d: d.update(quality=copy.deepcopy(v3["quality"]))),
+                         ("protocol needle", lambda d: d["protocol"].update(needle=dict(schema.NEEDLE_PROTOCOL))),
+                         ("protocol quality", lambda d: d["protocol"].update(quality=dict(schema.QUALITY_PROTOCOL))),
+                         ("protocol speed source", lambda d: d["protocol"].update(speed_source="engine")),
+                         ("run needle", lambda d: d["runs"][0].update(needle={"seed": 1})), ("run speed source", lambda d: d["runs"][0].update(speed_source="engine")),
+                         ("needle run", lambda d: d["runs"].append(copy.deepcopy(v3["runs"][-1]))),
+                         ("stream decode", lambda d: d["runs"][0].setdefault("stream", {}).update(decode_tps=1)), ("stream prompt", lambda d: d["runs"][0].setdefault("stream", {}).update(prompt_tps=1)),
+                         ("suite decide", lambda d: d["protocol"].update(suite="decide", blocks=["first-token", "chat"])),
+                         ("block needle", lambda d: d["protocol"].update(blocks=["first-token", "chat", "needle"])),
+                         ("block quality", lambda d: d["protocol"].update(suite="custom", blocks=["first-token", "quality"]))):
+            mut(f"v1 with {path}", fn)
+            mut(f"v2 with {path}", fn, quick)
         return [{"name": k, "doc": v} for k, v in out.items()]
 
     def test_javascript_returns_exactly_the_python_problems_on_every_case(self):
@@ -431,7 +526,7 @@ class JsParity(unittest.TestCase):
         for c, got in zip(cases, js):
             self.assertEqual(got, validate.problems(c["doc"]), c["name"])
         self.assertGreater(sum(1 for c in cases if validate.problems(c["doc"])), 30)        # the tampering cases really are rejected
-        self.assertEqual([c["name"] for c in cases if not validate.problems(c["doc"])], ["ok", "failed", "warnings", "v2 ok", "v2 failed", "v2 agent ok", "v2 agent failed", "v2 chat ok", "v2 clients ok", "v2 clients busy", "v2 clients failed", "v2 quick", "v2 full", "by set", "by 39 chars", "machine id set", "host relation lan", "agent skipped", "where agent run 2 turn 3", "where agent warmup 1 turn 5", "clients skipped", "where clients 4 round 2", "where clients 8 warmup 1", "where chat run 9", "where chat warmup 1", "custom with the quick blocks", "container runs as empty list", "v2 container protocol skipped as empty list", "share after a non-ascii letter", "run finish_reason 'length' is fine", "run finish_reason 'tool_calls' is fine", "run finish_reason 'other' is fine", "run finish_reason None is fine", "surrogate pair is fine", "agent skip just under the limit", "args placeholder --api-key 2 is fine", "args placeholder --host=<host> 1 is fine", "args placeholder --token=<redacted> 1 is fine", "args placeholder --api-key 1 is fine", "args placeholder --proxy 4 is fine", "number small in n_ctx", "number small in run index", "number small in machine ram", "garbage run with a failed result", "garbage run with a crash failure", "warnings with a warning", "label not a hostname localhost is fine", "label not a hostname homepage is fine", "label a version is fine", "label 200 chars is fine", "label 150 emoji is fine", "unicode label"])     # and only genuine results (a non-ASCII label is fine) pass
+        self.assertEqual([c["name"] for c in cases if not validate.problems(c["doc"])], ["ok", "failed", "warnings", "v2 ok", "v2 failed", "v2 agent ok", "v2 agent failed", "v2 chat ok", "v2 clients ok", "v2 clients busy", "v2 clients failed", "v2 quick", "v2 full", "v3 engine", "v3 stream", "by set", "by 39 chars", "machine id set", "host relation lan", "agent skipped", "where agent run 2 turn 3", "where agent warmup 1 turn 5", "clients skipped", "where clients 4 round 2", "where clients 8 warmup 1", "where chat run 9", "where chat warmup 1", "custom with the quick blocks", "container runs as empty list", "v2 container protocol skipped as empty list", "share after a non-ascii letter", "run finish_reason 'length' is fine", "run finish_reason 'tool_calls' is fine", "run finish_reason 'other' is fine", "run finish_reason None is fine", "surrogate pair is fine", "agent skip just under the limit", "args placeholder --api-key 2 is fine", "args placeholder --host=<host> 1 is fine", "args placeholder --token=<redacted> 1 is fine", "args placeholder --api-key 1 is fine", "args placeholder --proxy 4 is fine", "number small in n_ctx", "number small in run index", "number small in machine ram", "garbage run with a failed result", "garbage run with a crash failure", "warnings with a warning", "label not a hostname localhost is fine", "label not a hostname homepage is fine", "label a version is fine", "label 200 chars is fine", "label 150 emoji is fine", "unicode label", "v3 needle skipped", "v3 quality skipped", "v3 both skipped", "v3 stream empty timings", "v3 where needle calibration", "v3 where needle run 1", "v3 where needle run 3", "v3 needle found zero", "v3 quality all right", "v3 quality one instrument", "v3 sizes with xlong", "v3 sizes without long", "v3 failed in needle", "v3 failed without speed source"])     # and only genuine results (a non-ASCII label is fine) pass
 
     def test_the_profile_rule_is_the_same_in_javascript_and_python(self):
         """The sizes of a result are exactly its profile's: standard-v1 is probe, medium, long, xlong; v2 is quick, standard or full. The upload page and the Worker run the JS gate."""
@@ -449,13 +544,27 @@ class JsParity(unittest.TestCase):
             "v2 full": real(tmp, "p8", sizes=("medium",), run_kw={"protocol": v2, "suite": "full"}),
             "v2 custom": real(tmp, "p9", sizes=("medium", "probe"), run_kw={"protocol": v2}),
         }
+        v3 = v3_from(docs["v2 quick"])
+        docs["v3 decide"] = v3
+        docs["v3 decide stream"] = to_stream(v3)
+        docs["v3 with xlong"] = copy.deepcopy(v3)
+        docs["v3 with xlong"]["sizes"]["xlong"] = {"decode_tps": {"median": 1}}
+        docs["v3 without long"] = copy.deepcopy(v3)
+        docs["v3 without long"]["sizes"].pop("long")
+        docs["v3 suite quick"] = copy.deepcopy(v3)
+        docs["v3 suite quick"]["protocol"]["suite"] = "quick"
+        docs["v3 failed medium only"] = copy.deepcopy(v3)
+        docs["v3 failed medium only"]["sizes"].pop("long")
+        docs["v3 failed medium only"]["validity"].update(status="failed", failure={"kind": "crash", "where": "needle run 1"})
         (tmp / "cases.json").write_text(json.dumps([{"name": n, "doc": d, "gate": True} for n, d in docs.items()]))
         r = subprocess.run([NODE, str(ROOT / "tests" / "js" / "run_cases.mjs"), str(tmp / "cases.json"), str(ROOT / "docs" / "schema.json")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         for (name, doc), got in zip(docs.items(), json.loads(r.stdout)):
             self.assertEqual(got, validate.gate(doc), name)
         accepted = [n for n, d in docs.items() if not validate.gate(d)]
-        self.assertEqual(accepted, ["v1 profile", "v1 failed medium only", "v2 quick", "v2 standard", "v2 full"])
+        self.assertEqual(accepted, ["v1 profile", "v1 failed medium only", "v2 quick", "v2 standard", "v2 full", "v3 decide", "v3 decide stream", "v3 failed medium only"])
+        self.assertEqual(validate.gate(docs["v3 with xlong"]), ["sizes must be exactly chat, medium, long for the decide suite (found chat, long, medium, xlong)"])
+        self.assertEqual(validate.gate(docs["v3 suite quick"]).count("protocol.suite must be decide for strata-bench/v3"), 1)
         for name in ("v1 medium only", "v1 gprobe only", "v1 profile plus gprobe"):
             self.assertTrue(validate.gate(docs[name])[0].startswith("sizes must be exactly probe, medium, long, xlong for standard-v1"), name)
         self.assertEqual(validate.gate(docs["v2 custom"]), ["protocol.suite must be quick, standard or full: a set of sizes of one's own is not accepted"])

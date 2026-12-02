@@ -117,7 +117,7 @@ SUITE_BLOCKS = {"quick": ["first-token", "chat"], "standard": ["first-token", "c
                 "decide": ["first-token", "chat", "needle", "quality"]}                  # the blocks a result of that suite lists, in this order
 
 FAILURE_KINDS = ("crash", "oom", "garbage", "hang", "server_error")        # the health view: only catastrophic failures, a closed list
-FAILURE_WHERE = re.compile(r"^((short|medium|long|xlong) (warmup|run) \d{1,3}|(probe|gprobe(150|300|450)) \d{1,3}|agent (warmup|run) \d{1,3} turn [1-5]|chat (warmup|run) \d{1,3}|clients \d{1,3} (warmup|round) \d{1,3})$", re.ASCII)
+FAILURE_WHERE = re.compile(r"^((short|medium|long|xlong) (warmup|run) \d{1,3}|(probe|gprobe(150|300|450)) \d{1,3}|agent (warmup|run) \d{1,3} turn [1-5]|chat (warmup|run) \d{1,3}|needle (calibration|run \d{1,3})|clients \d{1,3} (warmup|round) \d{1,3})$", re.ASCII)
 
 AGENT_TURN_SUMMARY = {k: SUMMARY for k in ("prompt_n", "cache_n", "predicted_n", "ttft_ms", "prompt_ms", "decode_tps")}
 AGENT = {"sessions": [{"index": NUM, "hit_pct": NUM, "reread_tokens": NUM, "new_tokens": NUM}],
