@@ -92,6 +92,10 @@ class ComparePage(unittest.TestCase):
         self.assertIn("compare.html?ids=", app)
         self.assertIn("MAX_COMPARE = 3", app)
         self.assertIn('id="compare-go"', (ROOT / "docs" / "index.html").read_text())
+        self.assertIn('id="decide-go"', (ROOT / "docs" / "index.html").read_text())
+        app = (ROOT / "docs" / "app.js").read_text()
+        self.assertIn('"decide.html?a="', app)        # the A/B report link needs exactly two standard-v3 results
+        self.assertIn('r.protocol === "standard-v3"', app)
 
 
 @unittest.skipUnless(NODE, "node is not installed")

@@ -204,6 +204,13 @@
     var go = $("compare-go");
     go.setAttribute("aria-disabled", n < 2 ? "true" : "false");
     go.href = n < 2 ? "#" : "compare.html?ids=" + state.selected.map(encodeURIComponent).join(",");
+    var ab = $("decide-go");
+    if (ab) {          // the A/B report reads exactly two standard-v3 results: the first ticked is the reference, the second the candidate
+      var pair = state.selected.map(function (id) { return state.rows.filter(function (r) { return r.id === id; })[0]; });
+      var ok = n === 2 && pair.every(function (r) { return r && r.protocol === "standard-v3"; });
+      ab.setAttribute("aria-disabled", ok ? "false" : "true");
+      ab.href = ok ? "decide.html?a=" + encodeURIComponent(state.selected[0]) + "&b=" + encodeURIComponent(state.selected[1]) : "#";
+    }
     Array.prototype.forEach.call($("perf").querySelectorAll("input.pick"), function (c) { c.disabled = !c.checked && n >= MAX_COMPARE; });
   }
   function wirePicks() {
