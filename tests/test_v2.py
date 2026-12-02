@@ -202,8 +202,8 @@ class V2Tests(V2Run):
                       broken(v2, lambda d: d.update(schema="strata-bench/v1")))
         self.assertIn("protocol standard-v1 is written in strata-bench/v1, not strata-bench/v2",
                       broken(v1, lambda d: d.update(schema="strata-bench/v2")))
-        self.assertIn("schema is not strata-bench/v1 or strata-bench/v2", broken(v2, lambda d: d.update(schema="strata-bench/v3")))
-        self.assertIn("protocol 'standard-v3' is not public", broken(v2, lambda d: d["protocol"].update(id="standard-v3")))
+        self.assertIn("schema is not strata-bench/v1 or strata-bench/v2", broken(v2, lambda d: d.update(schema="strata-bench/v9")))
+        self.assertIn("protocol 'standard-v9' is not public", broken(v2, lambda d: d["protocol"].update(id="standard-v9")))
         self.assertIn("protocol (value not shown) is not public", broken(v2, lambda d: d["protocol"].update(id=["standard-v2"])))
         for field, fn in (("runner.host_relation", lambda d: d["runner"].update(host_relation="cloud")),
                           ("runner.host_relation", lambda d: d["runner"].pop("host_relation")),

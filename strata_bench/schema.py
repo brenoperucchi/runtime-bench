@@ -41,7 +41,13 @@ STANDARD_V2_PROMPTS = {         # added by standard-v2 (the agent block); a v2 r
 AGENT_PROTOCOL = {"turns": 5, "sessions": 3, "warmup": 1, "max_tokens": 256, "cache_prompt": "true", "tool_choice": "none"}
 CHAT_PROTOCOL = {"runs": 9, "warmup": 1, "max_tokens": 100}                          # short.txt, streamed, answer capped at 100 tokens
 CLIENTS_PROTOCOL = {"counts": "2,4,8", "rounds": 2, "warmup": 1, "max_tokens": 128}    # medium.txt from N clients at once, per N: 1 warm-up round and 2 measured
-BLOCK_PROTOCOLS = {"agent": AGENT_PROTOCOL, "chat": CHAT_PROTOCOL, "clients": CLIENTS_PROTOCOL}   # the fixed settings a result must repeat for each block it ran
+NEEDLE_PROTOCOL = {"depths": "10,50,90", "seeds": 3, "max_tokens": 32, "cache_prompt": "false", "target_tokens": "200000 or 90% of the context, the smaller"}   # standard-v3: three codes hidden in one long text per seed, asked back in one answer
+NEEDLE_TARGET_TOKENS = 200000   # the haystack size asked for; a smaller server context lowers it to 90% of the context
+NEEDLE_MIN_CTX = 32768          # under this context the needle block is skipped
+NEEDLE_DEPTHS = (10, 50, 90)    # where the codes sit, in percent of the haystack
+NEEDLE_SEEDS = 3
+QUALITY_PROTOCOL = {"temperature": 0, "reasoning": "off", "scoring": "auto"}   # what llm-bench declares for its quality-mini run; counted, never judged by a model
+BLOCK_PROTOCOLS = {"agent": AGENT_PROTOCOL, "chat": CHAT_PROTOCOL, "clients": CLIENTS_PROTOCOL, "needle": NEEDLE_PROTOCOL}   # the fixed settings a result must repeat for each block it ran
 V2_RUN_KEYS = ("stream", "turn", "clients", "client", "error_status")                    # keys of runs[] that only v2 results may carry
 BUSY_STATUS = (429,)             # a server that answers 429 (too many requests) to a client of the clients block: counted in errors, not a failure. A 503 is not busy:
 #                                  Strata answers 503 while its engine restarts or after it died, so it is a server failure
@@ -56,7 +62,7 @@ SECRET_FLAG_WORDS = ("api-key", "apikey", "api_key", "token", "secret", "passw",
 HOST_FLAG_WORDS = ("host", "url", "uri", "endpoint", "proxy", "bind", "address")                                      # a flag whose name has one of these carries an address
 FLAG_PLACEHOLDERS = ("<redacted>", "<host>")
 AGENT_SESSION_KEYS = ("index", "hit_pct", "reread_tokens", "new_tokens")
-SKIP_PAIRS = {"agent": "context_too_small", "clients": "no_parallel_slots"}     # a skipped block and its one closed reason
+SKIP_PAIRS = {"agent": "context_too_small", "clients": "no_parallel_slots", "needle": "context_too_small", "quality": "quality_result_missing"}     # a skipped block and its one closed reason
 TEXT_SIZES = ("short", "medium", "long", "xlong")
 SERVER_FIELDS = ("reasoning_budget_tokens", "sampling", "draft_vocab", "fit_max_tokens", "gpu", "layer_split")
 SHARED_KEYS = ("reasoning_effort", "temperature", "top_p", "top_k", "seed", "max_tokens",
@@ -93,20 +99,22 @@ ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,38}")   # submission.by and mac
 OBSERVED = {"engine": {"build_info"}, "model": {"file", "n_ctx"}}
 
 FINISH_REASONS = ("stop", "length", "tool_calls", "content_filter", "function_call")      # the server's finish_reason; anything else is recorded as "other"
-RUN_SIZES = ("short", "medium", "long", "xlong", "chat", "probe", "gprobe150", "gprobe300", "gprobe450", "agent", "clients")
-SCHEMA_IDS = {"standard-v1": "strata-bench/v1", "standard-v2": "strata-bench/v2"}   # protocol id -> the schema it is written in
+RUN_SIZES = ("short", "medium", "long", "xlong", "chat", "probe", "gprobe150", "gprobe300", "gprobe450", "agent", "clients", "needle")
+SCHEMA_IDS = {"standard-v1": "strata-bench/v1", "standard-v2": "strata-bench/v2", "standard-v3": "strata-bench/v3"}   # protocol id -> the schema it is written in
 HOST_RELATIONS = ("same-host", "lan", "remote")       # v2: where the client ran relative to the server (declared); first-token time includes the network
-SUITES = ("custom", "quick", "standard", "full")      # v2: which profile of blocks was run ("custom" is only in results published before the fixed profiles, see validate.LEGACY)
-BLOCKS = ("first-token", "chat", "agent", "clients")        # decode-curve is reserved and not accepted until a protocol exists for it
+SUITES = ("custom", "quick", "standard", "full", "decide")      # v2: which profile of blocks was run ("custom" is only in results published before the fixed profiles, see validate.LEGACY)
+BLOCKS = ("first-token", "chat", "agent", "clients", "needle", "quality")        # decode-curve is reserved and not accepted until a protocol exists for it
 SUITE_SIZES = {"quick": ["chat", "medium", "long"], "standard": ["chat", "medium", "long", "xlong", "agent"],
-               "full": ["chat", "medium", "long", "xlong", "agent", "clients", "gprobe"]}     # what --suite runs; nobody picks sizes: a run is standard-v1 or one of these suites
+               "full": ["chat", "medium", "long", "xlong", "agent", "clients", "gprobe"],
+               "decide": ["chat", "medium", "long", "needle"]}     # what --suite runs; nobody picks sizes: a run is standard-v1 or one of these suites
 V1_SIZES = ["probe", "medium", "long", "xlong"]            # what a standard-v1 run measures, always
 GPROBE_SIZES = ["gprobe150", "gprobe300", "gprobe450"]     # the short agent-style prompts, part of the full suite
 # The keys of `sizes` a result must have, by profile: results are only comparable when everybody measured the same things. agent and clients are blocks of their own, not sizes.
 PROFILE_SIZES = {"standard-v1": V1_SIZES, "quick": ["chat", "medium", "long"], "standard": ["chat", "medium", "long", "xlong"],
-                 "full": ["chat", "medium", "long", "xlong"] + GPROBE_SIZES}
+                 "full": ["chat", "medium", "long", "xlong"] + GPROBE_SIZES, "decide": ["chat", "medium", "long"]}
 SUITE_BLOCKS = {"quick": ["first-token", "chat"], "standard": ["first-token", "chat", "agent"],
-                "full": ["first-token", "chat", "agent", "clients"]}                  # the blocks a result of that suite lists, in this order
+                "full": ["first-token", "chat", "agent", "clients"],
+                "decide": ["first-token", "chat", "needle", "quality"]}                  # the blocks a result of that suite lists, in this order
 
 FAILURE_KINDS = ("crash", "oom", "garbage", "hang", "server_error")        # the health view: only catastrophic failures, a closed list
 FAILURE_WHERE = re.compile(r"^((short|medium|long|xlong) (warmup|run) \d{1,3}|(probe|gprobe(150|300|450)) \d{1,3}|agent (warmup|run) \d{1,3} turn [1-5]|chat (warmup|run) \d{1,3}|clients \d{1,3} (warmup|round) \d{1,3})$", re.ASCII)
@@ -117,12 +125,16 @@ AGENT = {"sessions": [{"index": NUM, "hit_pct": NUM, "reread_tokens": NUM, "new_
 
 CLIENTS_ROW = {k: NUM for k in ("n", "rounds", "requests", "errors", "total_tps", "ttft_p50_ms", "ttft_p95_ms", "latency_p50_ms", "latency_p95_ms")}
 
-STREAM = {"ttft_ms": NUM, "total_ms": NUM, "pieces": NUM, "gap_ms": {"p50": NUM, "p95": NUM, "max": NUM}}
+STREAM = {"ttft_ms": NUM, "total_ms": NUM, "pieces": NUM, "decode_tps": NUM, "prompt_tps": NUM, "gap_ms": {"p50": NUM, "p95": NUM, "max": NUM}}
 
 RUN = {"size": Enum(*RUN_SIZES), "kind": Enum("warmup", "run"), "index": NUM, "turn": NUM, "clients": NUM, "client": NUM, "error_status": NUM, "request_sha256": HEX, "wall_ms": NUM, "timings": TIMINGS,
        "usage": USAGE, "tokens": {"prompt": NUM, "reused": NUM, "generated": NUM},
        "reasoning_chars": NUM, "content_chars": NUM, "finish_reason": Enum(*FINISH_REASONS, "other", None), "output_sha256": HEX, "output_check": Enum("ok", "garbage"),
-       "stream": STREAM}
+       "stream": STREAM, "speed_source": Enum("engine", "stream"),
+       "needle": {"seed": NUM, "codes": NUM, "found": NUM, "target_tokens": NUM}}
+
+QUALITY = {"cases_sha256": HEX, "n": NUM, "right": NUM, "instruments": Map(r"^[a-z][a-z0-9_]{0,23}$", {"n": NUM, "right": NUM}),
+           "failed": [SCALAR], "runner": {"name": SCALAR, "version": SCALAR, "commit": SCALAR}}      # imported from llm-bench: counts and opaque ids only, never a prompt or an answer
 
 PUBLIC = {
     "schema": SCALAR, "label": SCALAR, "build_info": SCALAR, "model_path": SCALAR, "n_ctx": SCALAR,
@@ -147,10 +159,13 @@ PUBLIC = {
                  "reasoning_sent": {"sizes": SCALAR, "probe": SCALAR}, "unique_line": SCALAR,
                  "suite": SCALAR, "blocks": [SCALAR], "skipped": [{"block": SCALAR, "reason": SCALAR}],
                  "agent": {k: SCALAR for k in AGENT_PROTOCOL}, "chat": {k: SCALAR for k in CHAT_PROTOCOL},
-                 "clients": {k: SCALAR for k in CLIENTS_PROTOCOL}},
+                 "clients": {k: SCALAR for k in CLIENTS_PROTOCOL}, "needle": {k: SCALAR for k in NEEDLE_PROTOCOL},
+                 "quality": {k: SCALAR for k in QUALITY_PROTOCOL}, "speed_source": SCALAR},
     "runs": [RUN],
     "agent": AGENT,
     "clients": [CLIENTS_ROW],
+    "needle": {"seeds": NUM, "codes": NUM, "found": NUM, "target_tokens": NUM, "prompt_tokens": SUMMARY, "ttft_ms": SUMMARY, "wall_ms": SUMMARY},
+    "quality": QUALITY,
     "sizes": Map(r"^(short|medium|long|xlong|chat|probe|gprobe150|gprobe300|gprobe450)$",
                  {"prompt_tps": SUMMARY, "decode_tps": SUMMARY, "prompt_ms": SUMMARY, "wall_ms": SUMMARY, "ttft_ms": SUMMARY,
                   "reused_median": NUM, "read_median": NUM}),

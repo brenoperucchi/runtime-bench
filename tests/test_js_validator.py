@@ -111,8 +111,8 @@ class JsParity(unittest.TestCase):
         # standard-v2 (additive): the new fields are closed, paired with the v2 schema, and absent from v1
         mut("v2 schema on v1 protocol", lambda d: d.update(schema="strata-bench/v2"), ok)
         mut("v1 schema on v2 protocol", lambda d: d.update(schema="strata-bench/v1"), v2)
-        mut("schema v3", lambda d: d.update(schema="strata-bench/v3"), v2)
-        mut("protocol v3", lambda d: d["protocol"].update(id="standard-v3"), v2)
+        mut("schema v3", lambda d: d.update(schema="strata-bench/v9"), v2)
+        mut("protocol v3", lambda d: d["protocol"].update(id="standard-v9"), v2)
         mut("protocol id a list", lambda d: d["protocol"].update(id=["standard-v2"]), v2)
         mut("protocol id an object", lambda d: d["protocol"].update(id={"a": 1}), v2)
         mut("host relation cloud", lambda d: d["runner"].update(host_relation="cloud"), v2)

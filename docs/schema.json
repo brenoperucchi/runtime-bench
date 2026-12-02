@@ -25,13 +25,22 @@
    "max_tokens": 128,
    "rounds": 2,
    "warmup": 1
+  },
+  "needle": {
+   "cache_prompt": "false",
+   "depths": "10,50,90",
+   "max_tokens": 32,
+   "seeds": 3,
+   "target_tokens": "200000 or 90% of the context, the smaller"
   }
  },
  "blocks": [
   "first-token",
   "chat",
   "agent",
-  "clients"
+  "clients",
+  "needle",
+  "quality"
  ],
  "busy_status": [
   429
@@ -118,6 +127,11 @@
  "max_string": 200,
  "probe_system_sha256": "8e80a560647327c04a13869cddac8ab889256730b3af0dd2f6b019b058ba7c44",
  "profile_sizes": {
+  "decide": [
+   "chat",
+   "medium",
+   "long"
+  ],
   "full": [
    "chat",
    "medium",
@@ -417,6 +431,39 @@
    },
    "model_path": "scalar",
    "n_ctx": "scalar",
+   "needle": {
+    "k": {
+     "codes": "num",
+     "found": "num",
+     "prompt_tokens": {
+      "k": {
+       "max": "num",
+       "median": "num",
+       "min": "num"
+      },
+      "t": "obj"
+     },
+     "seeds": "num",
+     "target_tokens": "num",
+     "ttft_ms": {
+      "k": {
+       "max": "num",
+       "median": "num",
+       "min": "num"
+      },
+      "t": "obj"
+     },
+     "wall_ms": {
+      "k": {
+       "max": "num",
+       "median": "num",
+       "min": "num"
+      },
+      "t": "obj"
+     }
+    },
+    "t": "obj"
+   },
    "protocol": {
     "k": {
      "agent": {
@@ -468,6 +515,16 @@
      },
      "id": "scalar",
      "max_tokens": "scalar",
+     "needle": {
+      "k": {
+       "cache_prompt": "scalar",
+       "depths": "scalar",
+       "max_tokens": "scalar",
+       "seeds": "scalar",
+       "target_tokens": "scalar"
+      },
+      "t": "obj"
+     },
      "probe": {
       "k": {
        "cache_prompt": "scalar",
@@ -483,6 +540,14 @@
       "re": "^[\\w.-]+\\.(txt|json)$",
       "s": "hex",
       "t": "map"
+     },
+     "quality": {
+      "k": {
+       "reasoning": "scalar",
+       "scoring": "scalar",
+       "temperature": "scalar"
+      },
+      "t": "obj"
      },
      "reasoning_sent": {
       "k": {
@@ -510,9 +575,41 @@
       },
       "t": "list"
      },
+     "speed_source": "scalar",
      "suite": "scalar",
      "unique_line": "scalar",
      "warmup": "scalar"
+    },
+    "t": "obj"
+   },
+   "quality": {
+    "k": {
+     "cases_sha256": "hex",
+     "failed": {
+      "s": "scalar",
+      "t": "list"
+     },
+     "instruments": {
+      "re": "^[a-z][a-z0-9_]{0,23}$",
+      "s": {
+       "k": {
+        "n": "num",
+        "right": "num"
+       },
+       "t": "obj"
+      },
+      "t": "map"
+     },
+     "n": "num",
+     "right": "num",
+     "runner": {
+      "k": {
+       "commit": "scalar",
+       "name": "scalar",
+       "version": "scalar"
+      },
+      "t": "obj"
+     }
     },
     "t": "obj"
    },
@@ -552,6 +649,15 @@
         "run"
        ]
       },
+      "needle": {
+       "k": {
+        "codes": "num",
+        "found": "num",
+        "seed": "num",
+        "target_tokens": "num"
+       },
+       "t": "obj"
+      },
       "output_check": {
        "t": "enum",
        "v": [
@@ -575,11 +681,20 @@
         "gprobe300",
         "gprobe450",
         "agent",
-        "clients"
+        "clients",
+        "needle"
+       ]
+      },
+      "speed_source": {
+       "t": "enum",
+       "v": [
+        "engine",
+        "stream"
        ]
       },
       "stream": {
        "k": {
+        "decode_tps": "num",
         "gap_ms": {
          "k": {
           "max": "num",
@@ -589,6 +704,7 @@
          "t": "obj"
         },
         "pieces": "num",
+        "prompt_tps": "num",
         "total_ms": "num",
         "ttft_ms": "num"
        },
@@ -736,7 +852,8 @@
  ],
  "schema_ids": {
   "standard-v1": "strata-bench/v1",
-  "standard-v2": "strata-bench/v2"
+  "standard-v2": "strata-bench/v2",
+  "standard-v3": "strata-bench/v3"
  },
  "secret_flag_words": [
   "api-key",
@@ -757,7 +874,9 @@
  ],
  "skip_pairs": {
   "agent": "context_too_small",
-  "clients": "no_parallel_slots"
+  "clients": "no_parallel_slots",
+  "needle": "context_too_small",
+  "quality": "quality_result_missing"
  },
  "statuses": [
   "ok",
@@ -765,6 +884,12 @@
   "failed"
  ],
  "suite_blocks": {
+  "decide": [
+   "first-token",
+   "chat",
+   "needle",
+   "quality"
+  ],
   "full": [
    "first-token",
    "chat",
@@ -785,7 +910,8 @@
   "custom",
   "quick",
   "standard",
-  "full"
+  "full",
+  "decide"
  ],
  "text_sizes": [
   "short",
