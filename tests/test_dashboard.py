@@ -82,7 +82,7 @@ class RenderedDashboard(unittest.TestCase):
         sample = json.loads((ROOT / "docs" / "data.json").read_text())["results"][0]
         row = dict(sample, protocol="standard-v3", suite="decide", id="results/v3.result.json", speed_source="engine",
                    needle={"found": 9, "codes": 9, "target_tokens": 1, "prompt_tokens_median": 1, "wall_ms_median": 1},
-                   quality={"n": 20, "right": 17, "instruments": {"goldset": {"n": 12, "right": 10}}})
+                   quality={"n": 10, "n_cases": 10, "right": 9, "instruments": {"goldset": {"n": 10, "right": 9, "cases": 10, "unit": "case"}}})
         row.update(o)
         return row
 

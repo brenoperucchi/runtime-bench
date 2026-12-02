@@ -24,7 +24,7 @@ def v3_from(quick: dict) -> dict:
         d["runs"].append(r)
     d["needle"] = {"seeds": 3, "codes": 9, "found": 8, "target_tokens": 28000, "prompt_tokens": {"median": 28100, "min": 28000, "max": 28200},
                    "ttft_ms": {"median": 9000, "min": 8000, "max": 9500}, "wall_ms": {"median": 9100, "min": 8100, "max": 9600}}
-    d["quality"] = {"cases_sha256": CASES_SHA, "n": 20, "right": 17, "instruments": {"goldset": {"n": 12, "right": 10}, "mfc": {"n": 8, "right": 7}},
+    d["quality"] = {"cases_sha256": CASES_SHA, "n": 130, "n_cases": 20, "right": 113, "instruments": {"goldset": {"n": 10, "right": 9, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 104, "cases": 10, "unit": "question"}},
                     "failed": ["q003", "q0011", "q012"], "runner": {"name": "llm-bench", "version": "1.0", "commit": "abc1234"}}
     return d
 
@@ -48,6 +48,11 @@ def skip_needle(d: dict, n_ctx=16384) -> dict:
     d["runs"] = [r for r in d["runs"] if r["size"] != "needle"]
     d["n_ctx"] = n_ctx
     return d
+
+
+def quality_one_case_two_questions_wrong(d: dict) -> None:
+    """{n: 4, right: 2, failed: [q002]}: one instrument of one case with four questions, two of them wrong."""
+    d["quality"].update(n=4, n_cases=1, right=2, instruments={"mfc": {"n": 4, "right": 2, "cases": 1, "unit": "question"}}, failed=["q002"])
 
 
 def skip_quality(d: dict) -> dict:
@@ -146,9 +151,20 @@ class V3Tests(V2Run):
 
     def test_the_quality_sums_must_add_up(self):
         needs = "a result with the quality block needs quality"
-        for name, fn in (("n differs from the instruments", lambda d: d["quality"].update(n=21)), ("right differs from the instruments", lambda d: d["quality"].update(right=18, failed=["q001", "q002"])),
-                         ("right above n", lambda d: d["quality"].update(right=21, failed=[])), ("instrument right above its n", lambda d: d["quality"]["instruments"]["mfc"].update(right=9)),
-                         ("failed too few", lambda d: d["quality"].update(failed=["q003", "q004"])), ("failed too many", lambda d: d["quality"].update(failed=["q003", "q004", "q005", "q006"])),
+        for name, fn in (("n differs from the instruments", lambda d: d["quality"].update(n=131)), ("right differs from the instruments", lambda d: d["quality"].update(right=112)),
+                         ("right above n", lambda d: d["quality"].update(right=131, failed=[])), ("instrument right above its n", lambda d: d["quality"]["instruments"]["mfc"].update(right=121)),
+                         ("n_cases differs from the instruments", lambda d: d["quality"].update(n_cases=21)), ("n_cases missing", lambda d: d["quality"].pop("n_cases")),
+                         ("n_cases a fraction", lambda d: d["quality"].update(n_cases=20.5)),
+                         ("unit missing", lambda d: d["quality"]["instruments"]["mfc"].pop("unit")), ("unit unknown", lambda d: d["quality"]["instruments"]["mfc"].update(unit="item")),
+                         ("cases missing", lambda d: d["quality"]["instruments"]["mfc"].pop("cases")), ("cases zero", lambda d: d["quality"]["instruments"]["mfc"].update(cases=0, unit="question")),
+                         ("cases a fraction", lambda d: d["quality"]["instruments"]["mfc"].update(cases=10.5)), ("cases a string", lambda d: d["quality"]["instruments"]["mfc"].update(cases="10")),
+                         ("unit case but n is not cases", lambda d: d["quality"]["instruments"]["mfc"].update(unit="case")),
+                         ("unit question but n below cases", lambda d: d["quality"]["instruments"]["goldset"].update(unit="question", cases=11)),
+                         ("failed with every unit right", lambda d: (d["quality"]["instruments"]["goldset"].update(right=10), d["quality"]["instruments"]["mfc"].update(right=120), d["quality"].update(right=130))),
+                         ("failed empty with units wrong", lambda d: d["quality"].update(failed=[])),
+                         ("failed above n - right", lambda d: (d["quality"]["instruments"]["goldset"].update(right=10), d["quality"]["instruments"]["mfc"].update(right=119), d["quality"].update(right=129, failed=["q001", "q002"]))),
+                         ("failed above n_cases", lambda d: (d["quality"]["instruments"]["mfc"].update(right=90), d["quality"].update(right=99, failed=["q%03d" % i for i in range(1, 22)]))),
+                         ("failed repeats an id", lambda d: d["quality"].update(failed=["q003", "q003"])),
                          ("failed not a list", lambda d: d["quality"].update(failed="q003")), ("failed id a word", lambda d: d["quality"]["failed"].__setitem__(0, "case three")),
                          ("failed id two digits", lambda d: d["quality"]["failed"].__setitem__(0, "q03")), ("failed id five digits", lambda d: d["quality"]["failed"].__setitem__(0, "q00003")),
                          ("failed id upper case", lambda d: d["quality"]["failed"].__setitem__(0, "Q003")), ("failed id a number", lambda d: d["quality"]["failed"].__setitem__(0, 3)),
@@ -161,8 +177,15 @@ class V3Tests(V2Run):
         self.assertIn("protocol.quality is not standard-v3's", self.bad(self.v3, lambda d: d["protocol"]["quality"].update(scoring="judge")))
         self.assertIn("protocol.quality is not standard-v3's", self.bad(self.v3, lambda d: d["protocol"]["quality"].update(temperature=0.7)))
         self.assertIn("protocol.quality is not standard-v3's", self.bad(self.v3, lambda d: d["protocol"].pop("quality")))
-        self.assertEqual(self.bad(self.v3, lambda d: d["quality"].update(right=20, instruments={"goldset": {"n": 12, "right": 12}, "mfc": {"n": 8, "right": 8}}, failed=[])), [])
-        self.assertEqual(self.bad(self.v3, lambda d: d["quality"].update(instruments={"goldset": {"n": 20, "right": 17}})), [])
+        self.assertEqual(self.bad(self.v3, lambda d: d["quality"].update(right=130, instruments={"goldset": {"n": 10, "right": 10, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 120, "cases": 10, "unit": "question"}}, failed=[])), [])
+        self.assertEqual(self.bad(self.v3, lambda d: d["quality"].update(n=20, right=17, instruments={"goldset": {"n": 20, "right": 17, "cases": 20, "unit": "case"}})), [])
+        self.assertEqual(self.bad(self.v3, quality_one_case_two_questions_wrong), [])          # two wrong questions in one case: one failed id, n - right is 2
+
+    def test_a_scoring_unit_is_not_a_case(self):
+        d = copy.deepcopy(self.v3)
+        self.assertEqual((d["quality"]["n"], d["quality"]["n_cases"]), (130, 20))
+        self.assertEqual(self.bad(self.v3, lambda x: x["quality"]["runner"].update(commit="abc1234+dirty")), [])
+        self.assertIn("quality.runner.commit: not a scalar", self.bad(self.v3, lambda x: x["quality"]["runner"].update(commit=["abc"])))
 
     def test_an_unknown_key_under_quality_is_rejected(self):
         for name, fn in (("quality", lambda d: d["quality"].update(model={"family": "x"})), ("answer", lambda d: d["quality"].update(answers=["x"])),

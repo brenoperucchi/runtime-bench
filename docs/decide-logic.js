@@ -1,6 +1,6 @@
 "use strict";
 // A/B decision logic: pure functions over two standard-v3 result documents, no DOM, so the page and the tests run the same code.
-// a is the reference, b is the candidate. Quality is imported counts only: right out of n, with a Wilson interval, never a case.
+// a is the reference, b is the candidate. Quality is imported counts only: per instrument, right out of n (a case or a question) with a Wilson interval; there is no global rate.
 (function (root) {
   var ID_RX = /^results\/[A-Za-z0-9._\/-]+\.result\.json$/;
   var SIZES = ["chat", "medium", "long"];
@@ -73,7 +73,7 @@
   }
 
   function intervalRow(label, ra, rb, x) {
-    var wa = wilson(ra.right, ra.n), wb = wilson(rb.right, rb.n), base = { label: label, a: wa, b: wb, an: ra.n, bn: rb.n, aright: ra.right, bright: rb.right };
+    var wa = wilson(ra.right, ra.n), wb = wilson(rb.right, rb.n), base = { label: label, a: wa, b: wb, an: ra.n, bn: rb.n, aright: ra.right, bright: rb.right, acases: ra.cases, bcases: rb.cases, aunit: ra.unit, bunit: rb.unit };
     if (!wa || !wb) return Object.assign(base, { verdict: "n/a", dropPoints: null, beyondX: false });
     var overlap = wa.lo <= wb.hi && wb.lo <= wa.hi, verdict = overlap ? "tie" : (wb.lo > wa.hi ? "better" : "worse");
     var drop = Math.round(1000 * (wa.rate - wb.rate)) / 10;                 // percentage points b is below a (negative: above)
@@ -83,11 +83,17 @@
     var qa = a && a.quality, qb = b && b.quality;
     var sa = !qa || !!skippedEntry(a, "quality"), sb = !qb || !!skippedEntry(b, "quality");
     if (sa || sb) return { aSkipped: sa, bSkipped: sb, rows: [], aFailed: [], bFailed: [] };
-    var rows = [intervalRow("Total", qa, qb, x)];
+    // One row per instrument, each with the Wilson interval on that instrument's own n (n counts a case or a question, so the top-level n is never a rate base).
+    var rows = [], ma = [], mb = [];
     Object.keys(qa.instruments || {}).sort().forEach(function (k) {
-      if (qb.instruments && qb.instruments[k]) rows.push(intervalRow(k, qa.instruments[k], qb.instruments[k], x));
+      if (qb.instruments && qb.instruments[k]) {
+        rows.push(intervalRow(k, qa.instruments[k], qb.instruments[k], x));
+        if (qa.instruments[k].n > 0 && qb.instruments[k].n > 0) { ma.push(qa.instruments[k].right / qa.instruments[k].n); mb.push(qb.instruments[k].right / qb.instruments[k].n); }
+      }
     });
-    return { aSkipped: false, bSkipped: false, rows: rows, aFailed: (qa.failed || []).slice(), bFailed: (qb.failed || []).slice() };
+    var avg = function (l) { return l.length ? l.reduce(function (s, v) { return s + v; }, 0) / l.length : null; };
+    // The unweighted mean of the instrument rates: shown only, no interval, never part of a verdict or of the pass rule.
+    return { aSkipped: false, bSkipped: false, rows: rows, mean: { a: avg(ma), b: avg(mb) }, aFailed: (qa.failed || []).slice(), bFailed: (qb.failed || []).slice() };
   }
 
   function identity(d) {

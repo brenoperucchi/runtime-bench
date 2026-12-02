@@ -133,7 +133,8 @@ RUN = {"size": Enum(*RUN_SIZES), "kind": Enum("warmup", "run"), "index": NUM, "t
        "stream": STREAM, "speed_source": Enum("engine", "stream"),
        "needle": {"seed": NUM, "codes": NUM, "found": NUM, "target_tokens": NUM}}
 
-QUALITY = {"cases_sha256": HEX, "n": NUM, "right": NUM, "instruments": Map(r"^[a-z][a-z0-9_]{0,23}$", {"n": NUM, "right": NUM}),
+QUALITY = {"cases_sha256": HEX, "n": NUM, "n_cases": NUM, "right": NUM,
+           "instruments": Map(r"^[a-z][a-z0-9_]{0,23}$", {"n": NUM, "right": NUM, "cases": NUM, "unit": Enum("case", "question")}),
            "failed": [SCALAR], "runner": {"name": SCALAR, "version": SCALAR, "commit": SCALAR}}      # imported from llm-bench: counts and opaque ids only, never a prompt or an answer
 
 PUBLIC = {

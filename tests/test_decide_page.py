@@ -27,14 +27,15 @@ def stat(m):
     return {"median": m, "min": m, "max": m}
 
 
-def result(decode=120.0, found=9, quality=(25, 30), mfc=(10, 12), gold=(15, 18), source="engine", machine="m1", model="Qwen3-8B"):
+def result(decode=120.0, found=9, mfc=(104, 120), gold=(9, 10), source="engine", machine="m1", model="Qwen3-8B"):
     d = {
         "label": "r", "model": {"family": model, "quant": "Q4"}, "engine": {"version": "0.1.70"}, "config": {"config_id": "cfg"},
         "machine": {"machine_id": machine, "gpus": [{"name": "RTX 5090"}]},
         "protocol": {"id": "standard-v3", "suite": "decide", "skipped": [], "speed_source": source},
         "sizes": {s: {"prompt_tps": stat(1000.0), "decode_tps": stat(decode), "ttft_ms": stat(200.0)} for s in ("chat", "medium", "long")},
         "needle": {"seeds": 3, "codes": 9, "found": found, "target_tokens": 100000, "prompt_tokens": stat(99000), "ttft_ms": stat(5000), "wall_ms": stat(7000)},
-        "quality": {"n": quality[1], "right": quality[0], "instruments": {"goldset": {"n": gold[1], "right": gold[0]}, "mfc": {"n": mfc[1], "right": mfc[0]}}, "failed": ["q001", "q002"]},
+        "quality": {"n": gold[1] + mfc[1], "n_cases": 20, "right": gold[0] + mfc[0],
+                    "instruments": {"goldset": {"n": gold[1], "right": gold[0], "cases": 10, "unit": "case"}, "mfc": {"n": mfc[1], "right": mfc[0], "cases": 10, "unit": "question"}}, "failed": ["q001", "q002"]},
     }
     return d
 
@@ -62,8 +63,8 @@ class DecideLogic(unittest.TestCase):
         self.assertTrue(all(row["verdict"] == "within noise" for row in r["speed"]))
 
     def test_tie_is_reported_as_tie_never_a_win(self):
-        r = self.decide(result(quality=(25, 30)), result(quality=(24, 30)))
-        self.assertEqual(r["quality"]["rows"][0]["verdict"], "tie")
+        r = self.decide(result(gold=(9, 10)), result(gold=(8, 10)))
+        self.assertEqual({x["label"]: x["verdict"] for x in r["quality"]["rows"]}["goldset"], "tie")
         self.assertTrue(any("tie, not a win" in n for n in r["notes"]))
         self.assertTrue(r["pass"])
 
@@ -82,14 +83,33 @@ class DecideLogic(unittest.TestCase):
         self.assertTrue(r["needle"]["a"]["pass"])
 
     def test_quality_worse_better_and_instrument_rows(self):
-        r = self.decide(result(quality=(28, 30), gold=(18, 18), mfc=(10, 12)), result(quality=(8, 30), gold=(4, 18), mfc=(4, 12)))
+        r = self.decide(result(gold=(10, 10), mfc=(115, 120)), result(gold=(3, 10), mfc=(60, 120)))
         rows = {x["label"]: x for x in r["quality"]["rows"]}
-        self.assertEqual(rows["Total"]["verdict"], "worse")
-        self.assertEqual(rows["goldset"]["verdict"], "worse")
-        self.assertTrue(rows["Total"]["beyondX"])
+        self.assertEqual(sorted(rows), ["goldset", "mfc"])                                   # per instrument only, no Total row
+        self.assertEqual((rows["goldset"]["verdict"], rows["mfc"]["verdict"]), ("worse", "worse"))
+        self.assertTrue(rows["mfc"]["beyondX"])
         self.assertFalse(r["pass"])
-        r = self.decide(result(quality=(8, 30)), result(quality=(28, 30)))
-        self.assertEqual(r["quality"]["rows"][0]["verdict"], "better")
+        r = self.decide(result(gold=(3, 10), mfc=(60, 120)), result(gold=(10, 10), mfc=(115, 120)))
+        self.assertEqual({x["verdict"] for x in r["quality"]["rows"]}, {"better"})
+        self.assertTrue(r["pass"])
+
+    def test_wilson_uses_each_instruments_own_n(self):
+        r = self.decide(result(mfc=(104, 120)), result(mfc=(104, 120)))
+        row = {x["label"]: x for x in r["quality"]["rows"]}["mfc"]
+        w = call("D.wilson(right, n)", right=104, n=120)
+        self.assertEqual((row["an"], row["aright"], row["a"]["lo"]), (120, 104, w["lo"]))
+        self.assertEqual((row["acases"], row["aunit"]), (10, "question"))
+        gold = {x["label"]: x for x in r["quality"]["rows"]}["goldset"]
+        self.assertEqual((gold["an"], gold["acases"], gold["aunit"]), (10, 10, "case"))
+
+    def test_the_mean_of_instruments_is_a_plain_average_outside_every_verdict(self):
+        r = self.decide(result(gold=(9, 10), mfc=(60, 120)), result(gold=(10, 10), mfc=(120, 120)))
+        self.assertAlmostEqual(r["quality"]["mean"]["a"], (0.9 + 0.5) / 2)                  # not 69 / 130
+        self.assertAlmostEqual(r["quality"]["mean"]["b"], 1.0)
+        self.assertNotIn("mean", {x["label"].lower() for x in r["quality"]["rows"]})
+        self.assertNotIn("Total", {x["label"] for x in r["quality"]["rows"]})
+        # a mean that would look worse never fails b when every instrument row is a tie or better
+        r = self.decide(result(gold=(10, 10), mfc=(110, 120)), result(gold=(9, 10), mfc=(114, 120)))
         self.assertTrue(r["pass"])
 
     def test_wilson_interval(self):
@@ -132,7 +152,7 @@ class DecideLogic(unittest.TestCase):
         self.assertTrue(r["quality"]["bSkipped"])
         self.assertTrue(any("Quality not measured" in n for n in r["notes"]))
         self.assertTrue(r["pass"])                                          # nothing measured is nothing worse
-        self.assertTrue(self.decide(skip(result(), "quality"), result(quality=(1, 30)))["quality"]["aSkipped"])
+        self.assertTrue(self.decide(skip(result(), "quality"), result(gold=(1, 10)))["quality"]["aSkipped"])
 
     def test_ids_are_validated(self):
         good = "results/2026-10-11-x.result.json"
@@ -176,6 +196,10 @@ class RenderedDecidePage(unittest.TestCase):
         self.assertEqual(out["url"], f"/decide.html?a={self.A}&b={self.B}&floor=100&x=5")
         self.assertEqual((out["inputs"]["in-floor"], out["inputs"]["in-x"]), (100, 5))
         self.assertIn("20 to 30 cases", out["text"]["quality"])
+        self.assertIn("104/120 questions (10 cases)", out["text"]["quality"])
+        self.assertIn("9/10 cases (10 cases)", out["text"]["quality"])
+        self.assertIn("Mean of instruments", out["text"]["quality"])
+        self.assertNotIn("Total", out["text"]["quality"])
         self.assertIn("9 / 9", out["text"]["needle"])
 
     def test_a_pasted_url_reproduces_the_screen_and_a_change_updates_it(self):

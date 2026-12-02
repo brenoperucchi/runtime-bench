@@ -10,7 +10,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from strata_bench import core, schema
+from strata_bench import core, schema, validate
 from strata_bench.__main__ import main
 from tests.test_core import CFG, MODEL
 
@@ -94,8 +94,8 @@ IDENT = {"model": {"family": "swift", "quant": "IQ3_XXS"}}
 
 
 def quality_file(**o):
-    d = {"schema": "quality-mini/v1", "cases_sha256": H64, "n": 20, "right": 17,
-         "instruments": {"goldset": {"n": 12, "right": 10}, "mfc": {"n": 8, "right": 7}},
+    d = {"schema": "quality-mini/v1", "cases_sha256": H64, "n": 130, "n_cases": 20, "right": 113,
+         "instruments": {"goldset": {"n": 10, "right": 9, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 104, "cases": 10, "unit": "question"}},
          "failed": ["q003", "q011", "q0120"], "runner": {"name": "llm-bench", "version": "1.2.3", "commit": "abc1234"},
          "model": {"family": "swift", "quant": "IQ3_XXS"}, "server": {"engine": "strata", "version": "0.1.69"}, "ran_at": "2026-12-01"}
     d.update(o)
@@ -355,8 +355,8 @@ class QualityImport(V3Base):
         q["runner"]["host"] = "my-box"
         self.assertEqual(self.v3(quality=q), 0)
         d = self.doc()
-        self.assertEqual(d["quality"], {"cases_sha256": H64, "n": 20, "right": 17,
-                                        "instruments": {"goldset": {"n": 12, "right": 10}, "mfc": {"n": 8, "right": 7}},
+        self.assertEqual(d["quality"], {"cases_sha256": H64, "n": 130, "n_cases": 20, "right": 113,
+                                        "instruments": {"goldset": {"n": 10, "right": 9, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 104, "cases": 10, "unit": "question"}},
                                         "failed": ["q003", "q011", "q0120"],
                                         "runner": {"name": "llm-bench", "version": "1.2.3", "commit": "abc1234"}})
         self.assertEqual(d["protocol"]["quality"], schema.QUALITY_PROTOCOL)
@@ -387,15 +387,49 @@ class QualityImport(V3Base):
         return str(cm.exception)
 
     def test_sums_that_do_not_add_up_are_refused(self):
-        self.assertIn("do not add up", self.refused(quality_file(n=21)))
-        self.assertIn("do not add up", self.refused(quality_file(right=16, failed=["q003", "q011", "q0120", "q004"])))
-        self.assertIn("right is more than n", self.refused(quality_file(right=25)))
-        self.assertIn("instruments.mfc: right is more than n", self.refused(quality_file(instruments={"goldset": {"n": 12, "right": 10}, "mfc": {"n": 8, "right": 9}})))
+        self.assertIn("do not add up", self.refused(quality_file(n=131)))
+        self.assertIn("do not add up", self.refused(quality_file(right=112)))
+        self.assertIn("do not add up", self.refused(quality_file(n_cases=21)))
+        self.assertIn("right is more than n", self.refused(quality_file(right=135)))
+        self.assertIn("instruments.mfc: right is more than n", self.refused(quality_file(instruments={"goldset": {"n": 10, "right": 9, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 121, "cases": 10, "unit": "question"}})))
 
-    def test_failed_ids_must_be_opaque_unique_and_n_minus_right(self):
+    def test_the_unit_rules_are_checked_per_instrument(self):
+        def with_mfc(**o):
+            return quality_file(instruments={"goldset": {"n": 10, "right": 9, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 104, "cases": 10, "unit": "question", **o}})
+        self.assertIn("unit must be", self.refused(with_mfc(unit="item")))
+        self.assertIn("unit must be", self.refused(with_mfc(unit=None)))
+        self.assertIn("cases must be at least 1", self.refused(with_mfc(cases=0)))
+        self.assertIn("cases is not a count", self.refused(with_mfc(cases=10.5)))
+        self.assertIn("cases is not a count", self.refused(with_mfc(cases=None)))
+        self.assertIn("does not fit", self.refused(with_mfc(unit="case")))                 # unit case: n must equal cases
+        self.assertIn("does not fit", self.refused(with_mfc(cases=121)))                    # unit question: n must be at least cases
+        self.assertIn("n_cases is not a count", self.refused(quality_file(n_cases=None)))
+
+    def test_failed_lists_cases_not_units(self):
         self.assertIn("case ids", self.refused(quality_file(failed=["q003", "case-one", "q0120"])))
-        self.assertIn("n - right", self.refused(quality_file(failed=["q003", "q011"])))
-        self.assertIn("n - right", self.refused(quality_file(failed=["q003", "q003", "q011"])))
+        self.assertIn("twice", self.refused(quality_file(failed=["q003", "q003", "q011"])))
+        self.assertIn("empty exactly when", self.refused(quality_file(failed=[])))           # units were wrong but no case is listed
+        allright = {"goldset": {"n": 10, "right": 10, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 120, "cases": 10, "unit": "question"}}
+        self.assertIn("empty exactly when", self.refused(quality_file(right=130, instruments=allright)))     # everything right but a case is listed
+        wrong2 = {"goldset": {"n": 10, "right": 10, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 118, "cases": 10, "unit": "question"}}
+        self.assertIn("more cases than", self.refused(quality_file(right=128, instruments=wrong2, failed=["q001", "q002", "q003"])))   # more ids than wrong units
+        many = {"goldset": {"n": 10, "right": 9, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 80, "cases": 10, "unit": "question"}}
+        self.assertIn("more cases than", self.refused(quality_file(right=89, instruments=many, failed=["q%03d" % i for i in range(1, 22)])))   # more ids than n_cases
+
+    def test_two_wrong_questions_in_one_case_are_one_failed_id(self):
+        q = quality_file(n=4, n_cases=1, right=2, instruments={"mfc": {"n": 4, "right": 2, "cases": 1, "unit": "question"}}, failed=["q002"])
+        self.assertEqual(self.v3(quality=q), 0)
+        d = self.doc()
+        self.assertEqual((d["quality"]["n"], d["quality"]["n_cases"], d["quality"]["right"], d["quality"]["failed"]), (4, 1, 2, ["q002"]))
+        self.assertEqual(validate.problems(d), [])
+
+    def test_the_runner_commit_is_a_scalar_string(self):
+        q = quality_file(runner={"name": "llm-bench", "version": "1.2.3", "commit": "abc1234+dirty"})
+        self.assertEqual(self.v3(quality=q), 0)
+        self.assertEqual(self.doc()["quality"]["runner"]["commit"], "abc1234+dirty")
+
+    def test_a_runner_commit_over_200_chars_is_refused(self):
+        self.assertIn("runner.commit", self.refused(quality_file(runner={"name": "llm-bench", "version": "1", "commit": "x" * 201})))
 
     def test_a_model_that_is_not_the_speed_runs_is_refused(self):
         self.assertIn("model.family", self.refused(quality_file(model={"family": "other", "quant": "IQ3_XXS"})))
@@ -426,7 +460,7 @@ class Cli(V3Base):
         q.write_text(json.dumps(quality_file()))
         self.assertEqual(main(self.args("--suite", "decide", "--quality-result", str(q))), 0)
         d = self.doc("c")
-        self.assertEqual((d["schema"], d["protocol"]["suite"], d["quality"]["right"]), ("strata-bench/v3", "decide", 17))
+        self.assertEqual((d["schema"], d["protocol"]["suite"], d["quality"]["right"]), ("strata-bench/v3", "decide", 113))
 
     def test_the_suite_defaults_to_decide_with_v3(self):
         self.assertEqual(main(self.args()), 0)

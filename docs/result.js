@@ -169,9 +169,9 @@
       if (nruns.length) sn.append(table(["Seed", "Codes found", "Codes asked", "Prompt tokens"], nruns.map(function (r) { var q = r.needle || {}; return [q.seed === undefined ? r.index : q.seed, num(q.found, 0), num(q.codes, 0), num((r.tokens || {}).prompt, 0)]; }), 0));
     }
     if (doc.quality && typeof doc.quality === "object") {
-      var Q = doc.quality, sq = section("Quality", "Counts imported from a separate quality run (schema quality-mini/v1). Only counts are kept in the result: no prompts, answers or case identifiers are shown here.");
+      var Q = doc.quality, sq = section("Quality", "Counts imported from a separate quality run (schema quality-mini/v1). Each instrument counts its own unit (a case or a question), so there is no single rate over all of them. Only counts are kept in the result: no prompts, answers or case identifiers are shown here.");
       var inst = Object.keys(Q.instruments || {}).sort();
-      sq.append(table(["Instrument", "Right", "Cases", "Right %"], inst.map(function (k) { var i = Q.instruments[k] || {}; return [k, num(i.right, 0), num(i.n, 0), i.n ? num(100 * i.right / i.n, 1) : "–"]; }).concat([["all", num(Q.right, 0), num(Q.n, 0), Q.n ? num(100 * Q.right / Q.n, 1) : "–"]]), 1));
+      sq.append(table(["Instrument", "Unit", "Right", "Counted (n)", "Cases", "Right %"], inst.map(function (k) { var i = Q.instruments[k] || {}; return [k, i.unit || "–", num(i.right, 0), num(i.n, 0), num(i.cases, 0), i.n ? num(100 * i.right / i.n, 1) : "–"]; }), 1));
     }
     if (doc.agent && (doc.agent.sessions || []).length) {
       var A = doc.agent, turnKeys = Object.keys(A.turns || {}).sort();

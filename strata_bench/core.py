@@ -1070,7 +1070,7 @@ def count_field(v, what: str) -> int:
 
 
 def import_quality(path, model: dict) -> dict:
-    """Reads a quality-mini/v1 file and returns the result's `quality` block: cases_sha256, n, right, instruments, failed and runner, copied field by
+    """Reads a quality-mini/v1 file and returns the result's `quality` block: cases_sha256, n, n_cases, right, instruments, failed and runner, copied field by
     field, so nothing else the file carries (model, server, ran_at, schema, any extra key) reaches the result. Refuses a file whose schema, sums or failed
     ids do not hold, or whose model family and quant are not `model`'s (the speed run's). Raises FileNotFoundError when there is no file."""
     from .schema import strict_loads
@@ -1086,7 +1086,7 @@ def import_quality(path, model: dict) -> dict:
     sha = doc.get("cases_sha256")
     if not (isinstance(sha, str) and QUALITY_HEX.fullmatch(sha)):
         raise QualityError("cases_sha256 is not a hex digest")
-    n, right = count_field(doc.get("n"), "n"), count_field(doc.get("right"), "right")
+    n, right, n_cases = count_field(doc.get("n"), "n"), count_field(doc.get("right"), "right"), count_field(doc.get("n_cases"), "n_cases")
     if right > n:
         raise QualityError("right is more than n")
     ins = doc.get("instruments")
@@ -1097,16 +1097,28 @@ def import_quality(path, model: dict) -> dict:
         if not key.fullmatch(str(name)) or not isinstance(v, dict):
             raise QualityError("an instrument name or value is not allowed")
         i_n, i_right = count_field(v.get("n"), f"instruments.{name}.n"), count_field(v.get("right"), f"instruments.{name}.right")
+        i_cases, unit = count_field(v.get("cases"), f"instruments.{name}.cases"), v.get("unit")
         if i_right > i_n:
             raise QualityError(f"instruments.{name}: right is more than n")
-        instruments[name] = {"n": i_n, "right": i_right}
-    if sum(v["n"] for v in instruments.values()) != n or sum(v["right"] for v in instruments.values()) != right:
-        raise QualityError("the instruments do not add up to n and right")
+        if i_cases < 1:
+            raise QualityError(f"instruments.{name}: cases must be at least 1")
+        if unit not in ("case", "question"):
+            raise QualityError(f"instruments.{name}: unit must be 'case' or 'question'")
+        if (unit == "case" and i_n != i_cases) or (unit == "question" and i_n < i_cases):
+            raise QualityError(f"instruments.{name}: n does not fit {i_cases} cases counted by {unit}")
+        instruments[name] = {"n": i_n, "right": i_right, "cases": i_cases, "unit": unit}
+    vals = list(instruments.values())
+    if sum(v["n"] for v in vals) != n or sum(v["right"] for v in vals) != right or sum(v["cases"] for v in vals) != n_cases:
+        raise QualityError("the instruments do not add up to n, right and n_cases")
     failed = doc.get("failed")
     if not isinstance(failed, list) or not all(isinstance(x, str) and QUALITY_ID.fullmatch(x) for x in failed):
         raise QualityError("failed is not a list of case ids (q plus 3 or 4 digits)")
-    if len(set(failed)) != len(failed) or len(failed) != n - right:
-        raise QualityError("failed must list each wrong case once: its count is not n - right")
+    if len(set(failed)) != len(failed):
+        raise QualityError("failed lists a case id twice")
+    if (len(failed) == 0) != (right == n):
+        raise QualityError("failed must be empty exactly when right equals n")
+    if len(failed) > n_cases or len(failed) > n - right:
+        raise QualityError("failed lists more cases than n_cases or than the wrong units (n - right)")
     r = doc.get("runner")
     if not isinstance(r, dict):
         raise QualityError("the file declares no runner")
@@ -1116,4 +1128,4 @@ def import_quality(path, model: dict) -> dict:
             if not isinstance(r[k], str) or len(r[k]) > MAX_STRING:
                 raise QualityError(f"runner.{k} is not a short string")
             runner[k] = r[k]
-    return {"cases_sha256": sha, "n": n, "right": right, "instruments": instruments, "failed": list(failed), "runner": runner}
+    return {"cases_sha256": sha, "n": n, "n_cases": n_cases, "right": right, "instruments": instruments, "failed": list(failed), "runner": runner}

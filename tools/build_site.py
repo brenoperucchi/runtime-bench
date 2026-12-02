@@ -46,8 +46,8 @@ def v3_fields(doc: dict) -> dict:
     n, q = doc.get("needle"), doc.get("quality")
     needle = {"found": n.get("found"), "codes": n.get("codes"), "target_tokens": n.get("target_tokens"),
               "prompt_tokens_median": med(n.get("prompt_tokens")), "wall_ms_median": med(n.get("wall_ms"))} if isinstance(n, dict) else None
-    quality = {"n": q.get("n"), "right": q.get("right"),
-               "instruments": {k: {"n": v.get("n"), "right": v.get("right")} for k, v in (q.get("instruments") or {}).items() if isinstance(v, dict)}} if isinstance(q, dict) else None
+    quality = {"n": q.get("n"), "n_cases": q.get("n_cases"), "right": q.get("right"),
+               "instruments": {k: {"n": v.get("n"), "right": v.get("right"), "cases": v.get("cases"), "unit": v.get("unit")} for k, v in (q.get("instruments") or {}).items() if isinstance(v, dict)}} if isinstance(q, dict) else None
     return {"speed_source": (doc.get("protocol") or {}).get("speed_source"), "needle": needle, "quality": quality}
 
 

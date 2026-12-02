@@ -596,14 +596,23 @@
       "re": "^[a-z][a-z0-9_]{0,23}$",
       "s": {
        "k": {
+        "cases": "num",
         "n": "num",
-        "right": "num"
+        "right": "num",
+        "unit": {
+         "t": "enum",
+         "v": [
+          "case",
+          "question"
+         ]
+        }
        },
        "t": "obj"
       },
       "t": "map"
      },
      "n": "num",
+     "n_cases": "num",
      "right": "num",
      "runner": {
       "k": {

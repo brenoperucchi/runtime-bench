@@ -120,15 +120,15 @@ function needleOk(doc, runs, streamed, data) {
 // The quality block of a finished v3 result: counts that add up and opaque ids, nothing else.
 function qualityOk(quality, data) {
   if (!isObj(quality)) return false;
-  const { n, right, instruments: ins, failed } = quality;
+  const { n, n_cases: nCases, right, instruments: ins, failed } = quality;
   const count = (x) => tnum(x) && Number.isSafeInteger(x) && x >= 0;
-  if (!(typeof quality.cases_sha256 === "string" && new RegExp(data.hex_re).test(quality.cases_sha256) && count(n) && count(right) && right <= n && isObj(ins) && Object.keys(ins).length > 0 && Array.isArray(failed))) return false;
+  if (!(typeof quality.cases_sha256 === "string" && new RegExp(data.hex_re).test(quality.cases_sha256) && count(n) && count(nCases) && count(right) && right <= n && isObj(ins) && Object.keys(ins).length > 0 && Array.isArray(failed))) return false;
   const rows = Object.values(ins);
-  if (!rows.every((v) => isObj(v) && count(v.n) && count(v.right) && v.right <= v.n)) return false;
-  const idRe = new RegExp(data.quality_id_re);
-  return rows.reduce((t, v) => t + v.n, 0) === n && rows.reduce((t, v) => t + v.right, 0) === right && failed.length === n - right && failed.every((f) => typeof f === "string" && idRe.test(f));
+  if (!rows.every((v) => isObj(v) && count(v.n) && count(v.right) && v.right <= v.n && count(v.cases) && v.cases >= 1 && (v.unit === "case" || v.unit === "question") && (v.unit === "case" ? v.n === v.cases : v.n >= v.cases))) return false;
+  const idRe = new RegExp(data.quality_id_re), sum = (f) => rows.reduce((t, v) => t + v[f], 0);
+  return sum("n") === n && sum("right") === right && sum("cases") === nCases && failed.length <= nCases && failed.length <= n - right && new Set(failed).size === failed.length
+    && failed.every((f) => typeof f === "string" && idRe.test(f)) && (failed.length === 0) === (right === n);
 }
-
 // v2 adds first-token timing, the suite and the host relation, v3 the needle and quality blocks and the speed source; an older result must not carry
 // what a newer protocol added, and a v2 or v3 result must declare the closed ones.
 function versionProblems(doc, proto, data, out) {

@@ -148,20 +148,25 @@ def needle_ok(doc: dict, runs: list, streamed) -> bool:
 
 
 def quality_ok(quality) -> bool:
-    """The quality block of a finished v3 result: counts that add up and opaque ids, nothing else."""
+    """The quality block of a finished v3 result: counts of scoring units (a case or a question) that add up, opaque case ids, nothing else. `failed` lists
+    CASES with at least one wrong unit: at most n - right and n_cases of them, empty exactly when right == n."""
     if not isinstance(quality, dict):
         return False
-    n, right, ins, failed = quality.get("n"), quality.get("right"), quality.get("instruments"), quality.get("failed")
+    n, n_cases, right, ins, failed = (quality.get(k) for k in ("n", "n_cases", "right", "instruments", "failed"))
 
     def count(x):
         return safe_int(x) and x >= 0
-    if not (isinstance(quality.get("cases_sha256"), str) and schema._HEX.fullmatch(quality["cases_sha256"]) and count(n) and count(right) and right <= n
+    if not (isinstance(quality.get("cases_sha256"), str) and schema._HEX.fullmatch(quality["cases_sha256"]) and count(n) and count(n_cases) and count(right) and right <= n
             and isinstance(ins, dict) and ins and isinstance(failed, list)):
         return False
-    if not all(isinstance(v, dict) and count(v.get("n")) and count(v.get("right")) and v["right"] <= v["n"] for v in ins.values()):
-        return False
-    return (sum(v["n"] for v in ins.values()) == n and sum(v["right"] for v in ins.values()) == right and len(failed) == n - right
-            and all(isinstance(f, str) and QUALITY_ID.fullmatch(f) for f in failed))
+    for v in ins.values():
+        if not (isinstance(v, dict) and count(v.get("n")) and count(v.get("right")) and v["right"] <= v["n"] and count(v.get("cases")) and v["cases"] >= 1
+                and v.get("unit") in ("case", "question") and (v["n"] == v["cases"] if v["unit"] == "case" else v["n"] >= v["cases"])):
+            return False
+    vals = list(ins.values())
+    return (sum(v["n"] for v in vals) == n and sum(v["right"] for v in vals) == right and sum(v["cases"] for v in vals) == n_cases
+            and len(failed) <= n_cases and len(failed) <= n - right and len(set(failed)) == len(failed)
+            and all(isinstance(f, str) and QUALITY_ID.fullmatch(f) for f in failed) and (len(failed) == 0) == (right == n))
 
 
 def version_problems(doc: dict, proto: dict) -> list:

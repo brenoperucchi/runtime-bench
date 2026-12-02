@@ -117,9 +117,10 @@ class DetailPageV3(V3.V3Base):
         self.assertIn("Needle", text)
         self.assertIn("Quality", text)
         self.assertRegex(text, r"(?m)^9 \| 9 \| 3 \| ")                              # codes found | asked | seeds
-        self.assertIn("goldset | 10 | 12 | 83.3", text)
-        self.assertIn("mfc | 7 | 8 | 87.5", text)
-        self.assertIn("all | 17 | 20 | 85", text)
+        self.assertIn("goldset | case | 9 | 10 | 10 | 90", text)
+        self.assertIn("mfc | question | 104 | 120 | 10 | 86.7", text)
+        self.assertNotIn("all |", text)                                                   # no global rate: n mixes cases and questions
+        self.assertNotIn("86.9", text)
         for hidden in ("q003", "q0120", "cdcdcdcd", "llm-bench"):
             self.assertNotIn(hidden, text)
         self.assertTrue(any(c.startswith("standard-v3 · decide") for c in out["cards"]))

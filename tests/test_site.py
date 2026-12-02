@@ -208,7 +208,8 @@ class V3Rows(V3.V3Base):
         self.assertEqual(sorted(r["needle"]), ["codes", "found", "prompt_tokens_median", "target_tokens", "wall_ms_median"])
         self.assertEqual((r["needle"]["found"], r["needle"]["codes"]), (9, 9))
         self.assertGreater(r["needle"]["prompt_tokens_median"], 1000)
-        self.assertEqual(r["quality"], {"n": 20, "right": 17, "instruments": {"goldset": {"n": 12, "right": 10}, "mfc": {"n": 8, "right": 7}}})
+        self.assertEqual(r["quality"], {"n": 130, "n_cases": 20, "right": 113, "instruments": {"goldset": {"n": 10, "right": 9, "cases": 10, "unit": "case"}, "mfc": {"n": 120, "right": 104, "cases": 10, "unit": "question"}}})
+        self.assertNotIn("rate", json.dumps(r["quality"]))                                # counts only: no derived global rate
         self.assertNotIn("q003", json.dumps(r))                                      # no case ids, hashes or runner names on the page
         self.assertNotIn("cdcdcdcd", json.dumps(r))
 

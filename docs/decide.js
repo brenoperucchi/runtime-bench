@@ -79,14 +79,16 @@
       q.append(el("p", "Quality not measured" + (qr.aSkipped && qr.bSkipped ? " on either side." : qr.aSkipped ? " on a." : " on b."), "note"));
     } else {
       var qt = table(["Instrument", "a right/n", "a rate (95% interval)", "b right/n", "b rate (95% interval)", "Verdict"]);
+      var units = function (r, side) { var c = side === "a" ? r.acases : r.bcases, u = side === "a" ? r.aunit : r.bunit; return (side === "a" ? r.aright + "/" + r.an : r.bright + "/" + r.bn) + (u ? " " + u + "s (" + c + " case" + (c === 1 ? "" : "s") + ")" : ""); };
       var span = function (r) { return r ? pct(r.rate) + " (" + pct(r.lo) + " to " + pct(r.hi) + ")" : "–"; };
       qr.rows.forEach(function (r) {
-        addRow(qt, [r.label, r.aright + "/" + r.an, span(r.a), r.bright + "/" + r.bn, span(r.b), r.verdict + (r.beyondX ? " (drop of " + num(r.dropPoints, 1) + " points, beyond " + state.x + ")" : "")], r.verdict === "worse" ? "slow" : r.verdict === "better" ? "win" : "");
+        addRow(qt, [r.label, units(r, "a"), span(r.a), units(r, "b"), span(r.b), r.verdict + (r.beyondX ? " (drop of " + num(r.dropPoints, 1) + " points, beyond " + state.x + ")" : "")], r.verdict === "worse" ? "slow" : r.verdict === "better" ? "win" : "");
       });
+      if (qr.mean && qr.mean.a !== null && qr.mean.b !== null) addRow(qt, ["Mean of instruments", "", pct(qr.mean.a), "", pct(qr.mean.b), "not a verdict"], "");
       q.append(wrapScroll(qt));
       [["a", qr.aFailed], ["b", qr.bFailed]].forEach(function (p) { q.append(el("p", "Failed cases on " + p[0] + " (opaque ids from the file): " + (p[1].length ? p[1].join(", ") : "none") + ".", "hint")); });
     }
-    q.append(el("p", "With 20 to 30 cases the sample is small. The interval is a Wilson score interval at 95%. Tie: the intervals overlap. Better or worse: they do not. A worse row also shows when b is more than " + state.x + " points below a.", "hint"));
+    q.append(el("p", "Each instrument counts its own unit (a case or a question), so the rows are never added into one rate; the mean of instruments is a plain average of the rates and takes no part in the verdict. With 20 to 30 cases the sample is small. The interval is a Wilson score interval at 95%. Tie: the intervals overlap. Better or worse: they do not. A worse row also shows when b is more than " + state.x + " points below a.", "hint"));
   }
 
   function status(msg) { $("status").textContent = msg || ""; }
