@@ -1,10 +1,11 @@
 """strata-bench command line.
 
   python3 -m strata_bench run --base URL --config RUN-CONFIG.json --origin setup-default|custom-N
-                              --label LABEL --out DIR [--protocol standard-v1|standard-v2 [--suite quick|standard|full]] [--identity IDENTITY.json]
+                              --label LABEL --out DIR [--protocol standard-v1|standard-v2|standard-v3 [--suite quick|standard|full|decide]]
+                              [--identity IDENTITY.json] [--quality-result QUALITY.json]
   python3 -m strata_bench validate RESULT.json [...]
 
-Nobody picks the sizes: standard-v1 measures probe, medium, long and xlong; standard-v2 runs one of the suites quick, standard or full. Results are only comparable when everybody measured the same things.
+Nobody picks the sizes: standard-v1 measures probe, medium, long and xlong; standard-v2 runs one of the suites quick, standard or full; standard-v3 runs the decide suite (chat, medium, long, the needle block, and the quality block imported from an llm-bench file). Results are only comparable when everybody measured the same things.
 
 Exit codes of run: 0 done, 2 preflight refused (nothing measured), 3 incomplete (partial result kept).
 """
@@ -29,12 +30,13 @@ def main(argv=None) -> int:
     r.add_argument("--origin", required=True)
     r.add_argument("--label", required=True)
     r.add_argument("--out", required=True, type=Path)
-    r.add_argument("--protocol", default=core.PROTOCOL, choices=[core.PROTOCOL, core.PROTOCOL_V2],
-                   help="standard-v1 (default) or standard-v2: streamed requests, adds the time to the first token")
+    r.add_argument("--protocol", default=core.PROTOCOL, choices=[core.PROTOCOL, core.PROTOCOL_V2, core.PROTOCOL_V3],
+                   help="standard-v1 (default), standard-v2 (streamed requests, adds the time to the first token) or standard-v3 (v2 plus the needle block, a speed measured from the stream when the server sends no timings, and an imported quality block)")
     r.add_argument("--host-relation", choices=list(core.HOST_RELATIONS),
-                   help="standard-v2: where this machine runs relative to the server (default same-host for a loopback --base)")
+                   help="standard-v2 and standard-v3: where this machine runs relative to the server (default same-host for a loopback --base)")
     r.add_argument("--suite", choices=list(schema.SUITE_SIZES),
-                   help="standard-v2 profile: quick (chat, medium, long), standard (adds xlong and the agent block; the default) or full (adds the clients block and the short gprobe prompts)")
+                   help="standard-v2 profile: quick (chat, medium, long), standard (adds xlong and the agent block; the default) or full (adds the clients block and the short gprobe prompts); with standard-v3 only decide (the default)")
+    r.add_argument("--quality-result", type=Path, help="standard-v3: a quality-mini/v1 JSON file written by llm-bench for the same model; without it the quality block is skipped")
     r.add_argument("--identity", type=Path)
     r.add_argument("--by", help="optional public name to list the result under (for example your GitHub name); declared, not verified")
     r.add_argument("--probe-offset", type=int, default=0)
@@ -43,16 +45,23 @@ def main(argv=None) -> int:
     v.add_argument("files", nargs="+", type=Path)
     a = p.parse_args(argv)
     if a.cmd == "run":
-        if a.suite and a.protocol != core.PROTOCOL_V2:
-            p.error("--suite needs --protocol standard-v2")
-        v2 = a.protocol == core.PROTOCOL_V2
-        suite = a.suite or ("standard" if v2 else "custom")                       # "custom" is only the internal name of the fixed standard-v1 run
-        sizes = [] if v2 else list(schema.V1_SIZES)                                # a v2 suite brings its own list
+        if a.suite and a.protocol == core.PROTOCOL:
+            p.error("--suite needs --protocol standard-v2 or standard-v3")
+        if a.quality_result and a.protocol != core.PROTOCOL_V3:
+            p.error("--quality-result needs --protocol standard-v3")
+        v3 = a.protocol == core.PROTOCOL_V3
+        if v3 and a.suite and a.suite != "decide":
+            p.error("--protocol standard-v3 runs the decide suite: --suite decide")
+        if a.protocol == core.PROTOCOL_V2 and a.suite == "decide":
+            p.error("--suite decide needs --protocol standard-v3")
+        v2 = a.protocol != core.PROTOCOL
+        suite = a.suite or ("decide" if v3 else "standard" if v2 else "custom")  # "custom" is only the internal name of the fixed standard-v1 run
+        sizes = [] if v2 else list(schema.V1_SIZES)                                # a v2 or v3 suite brings its own list
         cfg = schema.strict_loads(a.config.read_text(encoding="utf-8-sig"))
         ident = schema.strict_loads(a.identity.read_text(encoding="utf-8")) if a.identity else None
         return core.run(a.base.rstrip("/"), cfg, a.origin, sizes, a.label, a.out, ident,
                         probe_offset=a.probe_offset, api_key=a.api_key, by=a.by, protocol=a.protocol,
-                        host_relation=a.host_relation, suite=suite)
+                        host_relation=a.host_relation, suite=suite, quality_result=a.quality_result)
     rc = 0
     for f in a.files:
         legacy = False

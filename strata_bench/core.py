@@ -19,16 +19,18 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from . import SCHEMA, SCHEMA_V2, VERSION
-from .schema import (AGENT_MIN_CTX, AGENT_PROTOCOL, BLOCK_PROTOCOLS, SUITE_SIZES, BUSY_STATUS, CHAT_PROTOCOL, CLIENTS_PROTOCOL, FAILURE_KINDS, FINISH_REASONS, HOST_RELATIONS, ID_RE, IDENTITY, OBSERVED, PUBLIC, RUN, SERVER_FIELDS,
+from . import SCHEMA, SCHEMA_V2, SCHEMA_V3, VERSION
+from .schema import (AGENT_MIN_CTX, AGENT_PROTOCOL, BLOCK_PROTOCOLS, SUITE_BLOCKS, SUITE_SIZES, BUSY_STATUS, CHAT_PROTOCOL, CLIENTS_PROTOCOL, FAILURE_KINDS, FINISH_REASONS, HOST_RELATIONS, ID_RE, IDENTITY, MAX_STRING,
+                     NEEDLE_DEPTHS, NEEDLE_MIN_CTX, NEEDLE_PROTOCOL, NEEDLE_SEEDS, NEEDLE_TARGET_TOKENS, OBSERVED, PUBLIC, QUALITY, QUALITY_PROTOCOL, RUN, SERVER_FIELDS,
                      SHARED_KEYS, STANDARD_V1_PROMPTS, STANDARD_V2_PROMPTS, flag_kind, prune)
 
 PROMPTS = Path(__file__).parent / "prompts"
 SIZES = ("short", "medium", "long", "xlong")
 PROTOCOL = "standard-v1"
 PROTOCOL_V2 = "standard-v2"
+PROTOCOL_V3 = "standard-v3"
 LOOPBACK = ("localhost",)
-MEASURED = SIZES + ("chat", "agent", "clients")      # the sizes a run can measure besides the probes; the last three are standard-v2 blocks
+MEASURED = SIZES + ("chat", "agent", "clients", "needle")      # the sizes a run can measure besides the probes; the last four are blocks (needle: standard-v3 only)
 REUSE_LIMIT = 64          # more reused prompt tokens than this on a size run means the prompt was not read fresh
 SECRET_ENV = re.compile(r"(?i)(api_?key|secret|passw(or)?d|token)$")
 
@@ -269,11 +271,12 @@ def stream_error_kind(ev: dict) -> str:
     return "oom" if OOM_RX.search(json.dumps(ev.get("error"))[:2048]) else "server_error"
 
 
-def call_stream(base: str, messages: list, max_tokens: int, extra=None, sink=None) -> dict:
+def call_stream(base: str, messages: list, max_tokens: int, extra=None, sink=None, derive=False) -> dict:
     """standard-v2 request: the same body as call() but streamed (SSE). Time to first token runs from just before the
     request is sent to the first non-empty piece of content or reasoning_content (keep-alives and empty deltas do not
     count), so it includes the network. Speeds still come from the engine's own `timings` in the stream's last chunk.
-    `sink`, when given, receives the answer text (sink["content"]) for a caller that must send it back; it is never written to a result."""
+    `sink`, when given, receives the answer text (sink["content"]) for a caller that must send it back; it is never written to a result.
+    `derive` (standard-v3): a server that sends no `timings` is measured from the stream itself, see derive_stream_speed()."""
     body = {"messages": messages, "temperature": 0, "seed": 42, "max_tokens": max_tokens, "stream": True,
             "stream_options": {"include_usage": True}, "reasoning_effort": "none",
             "chat_template_kwargs": {"enable_thinking": False}, **(extra or {})}
@@ -343,7 +346,7 @@ def call_stream(base: str, messages: list, max_tokens: int, extra=None, sink=Non
         if ctype != "text/event-stream" and not seen["events"]:     # a 200 answer that is not an event stream at all (the server ignored "stream")
             raise MeasureError("the server did not stream: the answer is not an event stream")
         raise MeasureFailure("crash")                  # an event stream that ended with no finish_reason and no [DONE], even before its first event: the server died
-    if not done and not timings:                       # cut after the last text but before the closing chunk with the timings
+    if not done and not timings and not (derive and usage is not None):    # cut after the last text but before the closing chunk with the timings (derive: or with the usage)
         raise MeasureFailure("crash")
     text, rtext = "".join(content), "".join(reasoning)
     if sink is not None:
@@ -353,13 +356,46 @@ def call_stream(base: str, messages: list, max_tokens: int, extra=None, sink=Non
               "pieces": len(stamps),
               "gap_ms": {"p50": percentile(gaps, 50), "p95": percentile(gaps, 95), "max": gaps[-1]} if gaps else None}
     t = prune(timings, RUN["timings"])
+    tokens = {"prompt": t.get("prompt_n"), "reused": t.get("cache_n"), "generated": t.get("predicted_n")}
+    if derive and not t:
+        tokens = derive_stream_speed(stream, prune(usage, RUN["usage"]), stamps[0] - t0 if stamps else None,
+                                     stamps[-1] - stamps[0] if len(stamps) > 1 else 0)
     return {"request_sha256": sha256(json.dumps(messages, ensure_ascii=False).encode()),
             "wall_ms": stream["total_ms"], "timings": t,
             "usage": prune(usage, RUN["usage"]),
-            "tokens": {"prompt": t.get("prompt_n"), "reused": t.get("cache_n"), "generated": t.get("predicted_n")},
+            "tokens": tokens,
             "reasoning_chars": len(rtext), "content_chars": len(text), "finish_reason": closed_finish(finish),
             "output_check": "garbage" if looks_like_garbage(rtext + " " + text) else "ok",
             "output_sha256": sha256(json.dumps([rtext, text, finish]).encode()), "stream": stream}
+
+
+def is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def derive_stream_speed(stream: dict, usage, ttft_s, span_s) -> dict:
+    """standard-v3 stream mode (the server sent no timings): puts decode_tps and prompt_tps into `stream` and returns the tokens block.
+    decode_tps = usage.completion_tokens / (last text chunk time - first text chunk time); prompt_tps = usage.prompt_tokens / time to the
+    first token (so it includes the network and the first token's own decode). Without usage there is nothing to count: counting chunks is
+    not counting tokens."""
+    usage = usage or {}
+    pt, ct = usage.get("prompt_tokens"), usage.get("completion_tokens")
+    if not (is_number(pt) and is_number(ct)):
+        raise MeasureError("the server sent no timings and no usage (prompt_tokens, completion_tokens) in the stream: the speed cannot be derived (no_stream_usage)")
+    stream["decode_tps"] = round(ct / span_s, 1) if span_s and span_s > 0 and ct > 0 else None
+    stream["prompt_tps"] = round(pt / ttft_s, 1) if ttft_s and ttft_s > 0 and pt > 0 else None
+    cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+    return {"prompt": pt, "reused": cached if is_number(cached) else None, "generated": ct}
+
+
+def require_stream(r: dict, what: str):
+    """standard-v3 stream mode: the numbers derived from the stream must all be there."""
+    s = r.get("stream") or {}
+    if not is_number(s.get("ttft_ms")):
+        raise MeasureError(f"{what}: the stream carried no text, so there is no first token")
+    missing = [k for k in ("decode_tps", "prompt_tps") if not is_number(s.get(k))]
+    if missing:
+        raise MeasureError(f"{what}: the stream gave no {', '.join(missing)} (too few text pieces or no tokens counted)")
 
 
 def require(r: dict, keys: tuple, what: str):
@@ -396,6 +432,16 @@ def session_stats(index: int, rows: list) -> dict:
             new += max(0, total - prior)
         prior = total + (r["tokens"]["generated"] or 0)
     return {"index": index, "hit_pct": round(100 * hit / seen, 1) if seen else None, "reread_tokens": reread, "new_tokens": new}
+
+
+def sized_summaries(done: list, stream_mode: bool) -> dict:
+    """The per-size speed summaries of the first-token sizes. Engine mode: the engine's timings. Stream mode (standard-v3, no timings):
+    the numbers derived from the stream; prompt_ms is the time to the first token, the time prompt_tps was divided by."""
+    if stream_mode:
+        return {"prompt_tps": stream_summary(done, "prompt_tps"), "decode_tps": stream_summary(done, "decode_tps"),
+                "prompt_ms": stream_summary(done, "ttft_ms")}
+    return {"prompt_tps": summary(done, "prompt_per_second"), "decode_tps": summary(done, "predicted_per_second"),
+            "prompt_ms": summary(done, "prompt_ms")}
 
 
 def stream_summary(runs: list, key: str):
@@ -456,6 +502,7 @@ class Result:
 def planned_requests(sizes: list, warmup: int, runs_n: int) -> int:
     """How many requests a run will send, so the person can judge how long it takes (it depends on the machine)."""
     per = {"probe": PROBE_CALLS, "gprobe": 3 * PROBE_CALLS, "chat": CHAT_PROTOCOL["warmup"] + CHAT_PROTOCOL["runs"],
+           "needle": NEEDLE_SEEDS + 1,      # the seeds, and one small calibration request for the characters per token
            "agent": (AGENT_PROTOCOL["warmup"] + AGENT_PROTOCOL["sessions"]) * AGENT_PROTOCOL["turns"],
            "clients": sum(int(n) for n in CLIENTS_PROTOCOL["counts"].split(",")) * (CLIENTS_PROTOCOL["warmup"] + CLIENTS_PROTOCOL["rounds"])}
     return sum(per.get(x, warmup + runs_n) for x in sizes)
@@ -463,27 +510,36 @@ def planned_requests(sizes: list, warmup: int, runs_n: int) -> int:
 
 def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Path, identity=None,
         runs_n=3, warmup=1, max_tokens=256, probe_offset=0, api_key=None, by=None, protocol=PROTOCOL,
-        host_relation=None, suite="custom", log=print) -> int:
+        host_relation=None, suite="custom", quality_result=None, log=print) -> int:
     if not re.fullmatch(r"setup-default|custom-\d+", origin):
         raise SystemExit("--origin must be setup-default or custom-N")
-    v2 = protocol == PROTOCOL_V2
-    if protocol not in (PROTOCOL, PROTOCOL_V2):
+    v3 = protocol == PROTOCOL_V3
+    v2 = protocol == PROTOCOL_V2 or v3          # v2 is "streamed, with host_relation and suites": standard-v3 is additive to it
+    if protocol not in (PROTOCOL, PROTOCOL_V2, PROTOCOL_V3):
         raise SystemExit(f"unknown protocol {protocol!r}")
     if v2:                                      # first-token time includes the network, so say where the client ran
         if host_relation is None and is_loopback(base):
             host_relation = "same-host"
         if host_relation not in HOST_RELATIONS:
-            raise SystemExit("--host-relation " + "|".join(HOST_RELATIONS) + " is required with standard-v2 when --base is not a loopback address")
+            raise SystemExit("--host-relation " + "|".join(HOST_RELATIONS) + f" is required with {protocol} when --base is not a loopback address")
     elif host_relation is not None:
-        raise SystemExit("--host-relation is only for standard-v2")
+        raise SystemExit("--host-relation is only for standard-v2 and standard-v3")
     if suite != "custom" and not v2:
-        raise SystemExit("--suite is only for --protocol standard-v2")
+        raise SystemExit("--suite is only for --protocol standard-v2 and standard-v3")
     if suite != "custom" and suite not in SUITE_SIZES:
         raise SystemExit("--suite must be one of " + ", ".join(SUITE_SIZES))
+    if v3 and suite != "decide":
+        raise SystemExit("--protocol standard-v3 runs the decide suite: --suite decide")
+    if protocol == PROTOCOL_V2 and suite == "decide":
+        raise SystemExit("--suite decide needs --protocol standard-v3")
     if suite != "custom":                       # a profile is its fixed list of blocks, and the name promises exactly that
         sizes = list(SUITE_SIZES[suite])
     if not v2 and any(x in sizes for x in ("chat", "agent", "clients")):
-        raise SystemExit("the chat, agent and clients blocks are only for --protocol standard-v2")
+        raise SystemExit("the chat, agent and clients blocks are only for --protocol standard-v2 and standard-v3")
+    if not v3 and "needle" in sizes:
+        raise SystemExit("the needle block is only for --protocol standard-v3")
+    if quality_result is not None and not v3:
+        raise SystemExit("--quality-result is only for --protocol standard-v3")
     if v2 and not any(x in MEASURED for x in sizes):
         raise SystemExit("--protocol standard-v2 needs at least one of " + ", ".join(MEASURED) + " in its sizes")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -491,6 +547,14 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
     if path.exists():
         log(f"refusing to overwrite {path}")
         return 2
+    quality, quality_warning = None, None
+    if v3:                                      # checked before anything is measured: a file that does not fit this run is refused at once
+        try:
+            quality = import_quality(quality_result, (identity or {}).get("model") or {}) if quality_result is not None else None
+        except FileNotFoundError:
+            quality_warning = "quality result file not found: the quality block is skipped"
+        except (QualityError, ValueError, OSError) as e:
+            raise SystemExit(f"--quality-result: {e}")
     API_KEY["value"] = api_key
     try:
         sums = check_prompts(v2)
@@ -508,6 +572,20 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
             skipped.append({"block": "agent", "reason": "context_too_small"})
             sizes = [x for x in sizes if x != "agent"]
             log(f"agent skipped: the server context {server['n_ctx']!r} is under {AGENT_MIN_CTX} tokens")
+    if "needle" in sizes:
+        try:
+            small = int(server["n_ctx"]) < NEEDLE_MIN_CTX
+        except (TypeError, ValueError):
+            small = True
+        if small:
+            skipped.append({"block": "needle", "reason": "context_too_small"})
+            sizes = [x for x in sizes if x != "needle"]
+            log(f"needle skipped: the server context {server['n_ctx']!r} is under {NEEDLE_MIN_CTX} tokens")
+    if v3 and quality is None:                  # the quality block is imported, never run here
+        skipped.append({"block": "quality", "reason": "quality_result_missing"})
+        if quality_warning:
+            warnings.append(quality_warning)
+        log("quality skipped: no quality result file (--quality-result)")
     if "clients" in sizes and server["slots"] is not None and server["slots"] < 2:
         skipped.append({"block": "clients", "reason": "no_parallel_slots"})
         sizes = [x for x in sizes if x != "clients"]
@@ -515,7 +593,7 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
     if v2 and not any(x in MEASURED for x in sizes):
         log("nothing left to measure")
         return 2
-    blocks = (["first-token"] if any(x in SIZES for x in requested) else []) + [b for b in ("chat", "agent", "clients") if b in requested]
+    blocks = list(SUITE_BLOCKS["decide"]) if v3 else (["first-token"] if any(x in SIZES for x in requested) else []) + [b for b in ("chat", "agent", "clients") if b in requested]
     log(f"{label}: " + (f"suite {suite}: " if suite != "custom" else "") + ", ".join(sizes) + f" - about {planned_requests(sizes, warmup, runs_n)} requests")
     ident = identity or {}
     by = by if by is not None else (ident.get("submission") or {}).get("by")
@@ -524,7 +602,7 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
             raise SystemExit(f"{what} must be a short name: letters, digits, '.', '_' and '-' (up to 39 characters)")
     verified = bool((ident.get("config") or {}).get("origin_verified")) and origin == "setup-default"
     res = Result(path, {
-        "schema": SCHEMA_V2 if v2 else SCHEMA,
+        "schema": SCHEMA_V3 if v3 else SCHEMA_V2 if v2 else SCHEMA,
         # flat copies for dashboards that read the legacy run_bench.py layout (no paths: model_path is the file name)
         "label": label, "build_info": server["build_info"], "model_path": server["model_file"],
         "n_ctx": server["n_ctx"],
@@ -547,8 +625,10 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
                                         "probe": "enable_thinking false"},
                      "unique_line": "[strata-bench <size> <warmup|run> <i>]",
                      **({"suite": suite, "blocks": blocks, **({"skipped": skipped} if skipped else {}),
-                         **{b: dict(BLOCK_PROTOCOLS[b]) for b in BLOCK_PROTOCOLS if b in sizes}} if v2 else {})},
+                         **{b: dict(BLOCK_PROTOCOLS[b]) for b in BLOCK_PROTOCOLS if b in sizes},
+                         **({"quality": dict(QUALITY_PROTOCOL)} if quality is not None else {})} if v2 else {})},
         "runs": [], "sizes": {},
+        **({"quality": quality} if quality is not None else {}),
         "validity": {"status": "running", "warnings": warnings},
     })
     d = res.doc
@@ -560,6 +640,9 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
                 continue
             if size == "agent":
                 measure_agent(base, res, log)
+                continue
+            if size == "needle":
+                measure_needle(base, res, server["n_ctx"], log)
                 continue
             if size == "clients":
                 measure_clients(base, res, log)
@@ -579,29 +662,34 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
                     msg = [{"role": "user", "content": f"[strata-bench {size} {kind} {i}]\n" + text}]
                     res.where = f"{size} {kind} {i}"
                     r = {"size": size, "kind": kind, "index": i,
-                         **(call_stream if v2 else call)(base, msg, cap, {"cache_prompt": False})}
+                         **(call_stream(base, msg, cap, {"cache_prompt": False}, derive=v3) if v2 else call(base, msg, cap, {"cache_prompt": False}))}
+                    if v3:
+                        tag_speed_source(res, r)
                     d["runs"].append(r)
                     res.save()
                     if r.get("output_check") == "garbage":
                         raise MeasureFailure("garbage", res.where)
                     if kind != "run":
                         continue
-                    require(r, ("prompt_n", "prompt_ms", "prompt_per_second", "predicted_n", "predicted_per_second"),
-                            f"{size} run {i}")
+                    require_speed(d, r, f"{size} run {i}")
                     done.append(r)
                     reused = r["tokens"]["reused"]
-                    if reused is None:
+                    if reused is None and r.get("speed_source") == "stream":
+                        pass                            # stream mode has no cache_n: one warning at the first request says so
+                    elif reused is None:
                         d["validity"]["warnings"].append(f"{size} run {i}: reused tokens unknown (no cache_n)")
                     elif reused > REUSE_LIMIT:
                         d["validity"]["warnings"].append(f"{size} run {i}: {reused} prompt tokens reused, the prompt "
                                                          "was not read fresh")
                     t = r["timings"]
-                    log(f"{label} {size} run {i}: prompt {t.get('prompt_n')} (+{t.get('cache_n')} reused) "
-                        f"{t.get('prompt_per_second')} tok/s, decode {t.get('predicted_n')} tok "
-                        f"{t.get('predicted_per_second')} tok/s" + (f", first token {r['stream']['ttft_ms']} ms" if v2 else ""))
-            d["sizes"][size] = {"prompt_tps": summary(done, "prompt_per_second"),
-                                "decode_tps": summary(done, "predicted_per_second"),
-                                "prompt_ms": summary(done, "prompt_ms"),
+                    if r.get("speed_source") == "stream":
+                        log(f"{label} {size} run {i}: prompt {r['tokens']['prompt']} {r['stream']['prompt_tps']} tok/s (from the stream), "
+                            f"decode {r['tokens']['generated']} tok {r['stream']['decode_tps']} tok/s, first token {r['stream']['ttft_ms']} ms")
+                    else:
+                        log(f"{label} {size} run {i}: prompt {t.get('prompt_n')} (+{t.get('cache_n')} reused) "
+                            f"{t.get('prompt_per_second')} tok/s, decode {t.get('predicted_n')} tok "
+                            f"{t.get('predicted_per_second')} tok/s" + (f", first token {r['stream']['ttft_ms']} ms" if v2 else ""))
+            d["sizes"][size] = {**sized_summaries(done, d["protocol"].get("speed_source") == "stream"),
                                 **({"ttft_ms": stream_summary(done, "ttft_ms")} if v2 else {})}
             res.save()
     except KeyboardInterrupt:                   # Ctrl+C keeps the partial result too, and never leaves it as "running"
@@ -838,3 +926,194 @@ def measure_gprobe(base: str, res: Result, log):
         g = d["sizes"][f"gprobe{size}"]
         log(f"gprobe{size}: prompt_ms median {g['prompt_ms']['median']}, read {g['read_median']}, "
             f"reused {g['reused_median']}")
+
+
+def tag_speed_source(res: Result, r: dict):
+    """standard-v3: where this request's speed comes from. The first request decides for the whole run: "engine" when the server sent timings,
+    else "stream" (derived from the stream, see derive_stream_speed). A later request that disagrees is a MeasureError: a run is one or the other."""
+    p = res.doc["protocol"]
+    source = "engine" if r["timings"] else "stream"
+    r["speed_source"] = source
+    if "speed_source" not in p:
+        p["speed_source"] = source
+        if source == "stream":
+            res.doc["validity"]["warnings"].append("speed source stream: the server sent no timings, so speeds are derived from the stream "
+                                                   "(not comparable with engine results) and reused tokens are unknown")
+    elif p["speed_source"] != source:
+        raise MeasureError(f"{res.where}: the server sent timings {'now' if source == 'engine' else 'before but not now'}: a run is measured from the engine or from the stream, not both")
+
+
+def require_speed(d: dict, r: dict, what: str):
+    if r.get("speed_source") == "stream":
+        require_stream(r, what)
+    else:
+        require(r, ("prompt_n", "prompt_ms", "prompt_per_second", "predicted_n", "predicted_per_second"), what)
+
+
+# --- standard-v3 needle block: three codes hidden at 10, 50 and 90 percent of one long text, asked back in one answer, per seed
+NEEDLE_CPT = 3.5                 # characters per token when the server cannot tell (the calibration request gave no count)
+NEEDLE_CALIBRATION_CHARS = 16000
+NEEDLE_QUESTION = ("Somewhere in the text above there are three lines of the form 'Vault access code N of 3: VAULT-00000', for N = 1, 2 and 3. "
+                   "Reply with the three codes only, in the order 1, 2, 3, separated by spaces.")
+
+
+def needle_source() -> str:
+    """The haystack material: medium.txt, long.txt and xlong.txt (the public prompts, in this order) each without its first paragraph (the task
+    it asks for) and ending on a line break, joined with a blank line. The per-request unique line is not in the files (the runner prepends it)."""
+    parts = []
+    for name in ("medium.txt", "long.txt", "xlong.txt"):
+        text = (PROMPTS / name).read_text(encoding="utf-8")
+        text = text.split("\n\n", 1)[1] if "\n\n" in text else text
+        parts.append(text.rstrip("\n") + "\n")
+    return "\n".join(parts) + "\n"
+
+
+def needle_codes(seed: int) -> list:
+    """The three codes of a seed, from sha256 of the seed and the depth, one per NEEDLE_DEPTHS entry (never two the same)."""
+    codes = []
+    for depth in NEEDLE_DEPTHS:
+        n = int(hashlib.sha256(f"{seed}:{depth}".encode()).hexdigest(), 16) % 100000
+        while f"VAULT-{n:05d}" in codes:
+            n = (n + 1) % 100000
+        codes.append(f"VAULT-{n:05d}")
+    return codes
+
+
+def needle_text(seed: int, chars: int):
+    """(text, codes): about `chars` characters of the haystack material cycled and cut at a line break, with the seed's three codes on lines of their own at
+    NEEDLE_DEPTHS percent, each on the first line break after that point."""
+    codes = needle_codes(seed)
+    lines = [f"Vault access code {k} of 3: {c}" for k, c in enumerate(codes, 1)]
+    source = needle_source()
+    budget = max(1000, chars - sum(len(x) + 1 for x in lines))
+    body = (source * (budget // len(source) + 1))[:budget]
+    body = body[:body.rfind("\n") + 1] or body
+    for depth, line in sorted(zip(NEEDLE_DEPTHS, lines), reverse=True):        # from the end, so the earlier positions do not move
+        at = body.find("\n", len(body) * depth // 100)
+        at = len(body) if at < 0 else at + 1
+        body = body[:at] + line + "\n" + body[at:]
+    return body, codes
+
+
+def needle_prompt(seed: int, chars: int):
+    """(the user message, codes) of one needle request."""
+    body, codes = needle_text(seed, chars)
+    return f"[strata-bench needle run {seed}]\n" + body + "\n" + NEEDLE_QUESTION, codes
+
+
+def prompt_total(r: dict):
+    """The tokens of the prompt the server counted: usage.prompt_tokens, else what it read plus what it reused."""
+    pt = (r.get("usage") or {}).get("prompt_tokens")
+    if is_number(pt):
+        return pt
+    read = r["tokens"]["prompt"]
+    return None if read is None else read + (r["tokens"]["reused"] or 0)
+
+
+def measure_needle(base: str, res: Result, n_ctx, log):
+    """standard-v3 needle block. target_tokens = min(NEEDLE_TARGET_TOKENS, 90% of the server context). The characters per token are measured once, with a
+    small calibration request (usage.prompt_tokens of a 16000-character sample of the same material; NEEDLE_CPT when the server gives no count), then the
+    haystack is sized to target_tokens * that ratio. One request per seed, cache_prompt false, the answer never stored (found counts the codes in it)."""
+    d, P = res.doc, NEEDLE_PROTOCOL
+    target = min(NEEDLE_TARGET_TOKENS, int(int(n_ctx) * 0.9))
+    cpt = NEEDLE_CPT
+    res.where = "needle calibration"
+    sample = "[strata-bench needle calibration]\n" + needle_source()[:NEEDLE_CALIBRATION_CHARS]
+    try:
+        c = call_stream(base, [{"role": "user", "content": sample}], 1, {"cache_prompt": False}, derive=True)
+        counted = prompt_total(c)
+        if is_number(counted) and counted > 0:
+            cpt = min(6.0, max(1.5, len(sample) / counted))
+    except MeasureError:
+        pass
+    log(f"needle: {cpt:.2f} characters per token, target {target} tokens")
+    for seed in range(1, NEEDLE_SEEDS + 1):
+        content, codes = needle_prompt(seed, int(target * cpt))
+        res.where = f"needle run {seed}"
+        sink = {}
+        r = {"size": "needle", "kind": "run", "index": seed,
+             **call_stream(base, [{"role": "user", "content": content}], P["max_tokens"], {"cache_prompt": False}, sink, derive=True)}
+        tag_speed_source(res, r)
+        answer = sink.get("content", "")
+        found = sum(1 for code in codes if code in answer)
+        r["needle"] = {"seed": seed, "codes": len(codes), "found": found, "target_tokens": target}
+        d["runs"].append(r)
+        res.save()
+        if r.get("output_check") == "garbage":
+            raise MeasureFailure("garbage", res.where)
+        require_speed(d, r, res.where)
+        total = prompt_total(r)
+        if total is not None and abs(total - target) > 0.1 * target:
+            d["validity"]["warnings"].append(f"needle seed {seed}: the prompt was {total} tokens, not the {target} asked for")
+        log(f"needle seed {seed}: found {found} of {len(codes)}, prompt {total} tokens, first token {r['stream']['ttft_ms']} ms")
+    runs = [r for r in d["runs"] if r["size"] == "needle"]
+    d["needle"] = {"seeds": NEEDLE_SEEDS, "codes": NEEDLE_SEEDS * len(NEEDLE_DEPTHS), "found": sum(r["needle"]["found"] for r in runs),
+                   "target_tokens": target, "prompt_tokens": spread([prompt_total(r) for r in runs]),
+                   "ttft_ms": spread([r["stream"]["ttft_ms"] for r in runs]), "wall_ms": spread([r["wall_ms"] for r in runs])}
+    res.save()
+
+
+# --- standard-v3 quality block: imported from a file llm-bench wrote, never run here
+class QualityError(ValueError):
+    pass
+
+
+QUALITY_SCHEMA = "quality-mini/v1"
+QUALITY_ID = re.compile(r"q[0-9]{3,4}", re.ASCII)
+QUALITY_HEX = re.compile(r"[0-9a-f]{8,64}", re.ASCII)
+
+
+def count_field(v, what: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        raise QualityError(f"{what} is not a count")
+    return v
+
+
+def import_quality(path, model: dict) -> dict:
+    """Reads a quality-mini/v1 file and returns the result's `quality` block: cases_sha256, n, right, instruments, failed and runner, copied field by
+    field, so nothing else the file carries (model, server, ran_at, schema, any extra key) reaches the result. Refuses a file whose schema, sums or failed
+    ids do not hold, or whose model family and quant are not `model`'s (the speed run's). Raises FileNotFoundError when there is no file."""
+    from .schema import strict_loads
+    doc = strict_loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(doc, dict) or doc.get("schema") != QUALITY_SCHEMA:
+        raise QualityError(f"not a {QUALITY_SCHEMA} file")
+    m = doc.get("model")
+    if not isinstance(m, dict):
+        raise QualityError("the file declares no model")
+    for k in ("family", "quant"):
+        if not isinstance(m.get(k), str) or m.get(k) != model.get(k):
+            raise QualityError(f"model.{k} {m.get(k)!r} is not this run's {model.get(k)!r} (declare the model in --identity)")
+    sha = doc.get("cases_sha256")
+    if not (isinstance(sha, str) and QUALITY_HEX.fullmatch(sha)):
+        raise QualityError("cases_sha256 is not a hex digest")
+    n, right = count_field(doc.get("n"), "n"), count_field(doc.get("right"), "right")
+    if right > n:
+        raise QualityError("right is more than n")
+    ins = doc.get("instruments")
+    if not isinstance(ins, dict) or not ins:
+        raise QualityError("instruments is missing")
+    instruments, key = {}, QUALITY["instruments"].key
+    for name, v in ins.items():
+        if not key.fullmatch(str(name)) or not isinstance(v, dict):
+            raise QualityError("an instrument name or value is not allowed")
+        i_n, i_right = count_field(v.get("n"), f"instruments.{name}.n"), count_field(v.get("right"), f"instruments.{name}.right")
+        if i_right > i_n:
+            raise QualityError(f"instruments.{name}: right is more than n")
+        instruments[name] = {"n": i_n, "right": i_right}
+    if sum(v["n"] for v in instruments.values()) != n or sum(v["right"] for v in instruments.values()) != right:
+        raise QualityError("the instruments do not add up to n and right")
+    failed = doc.get("failed")
+    if not isinstance(failed, list) or not all(isinstance(x, str) and QUALITY_ID.fullmatch(x) for x in failed):
+        raise QualityError("failed is not a list of case ids (q plus 3 or 4 digits)")
+    if len(set(failed)) != len(failed) or len(failed) != n - right:
+        raise QualityError("failed must list each wrong case once: its count is not n - right")
+    r = doc.get("runner")
+    if not isinstance(r, dict):
+        raise QualityError("the file declares no runner")
+    runner = {}
+    for k in ("name", "version", "commit"):
+        if k in r:
+            if not isinstance(r[k], str) or len(r[k]) > MAX_STRING:
+                raise QualityError(f"runner.{k} is not a short string")
+            runner[k] = r[k]
+    return {"cases_sha256": sha, "n": n, "right": right, "instruments": instruments, "failed": list(failed), "runner": runner}
