@@ -7,6 +7,9 @@ import re
 
 from . import schema
 
+QUALITY_ID = re.compile(r"q[0-9]{3,4}", re.ASCII)      # a case id of the quality block: opaque, never a prompt or a word
+V3_BLOCKS = ("needle", "quality")                        # blocks that only a strata-bench/v3 result may list
+
 LEAKS = [
     (re.compile(r"\b[A-Za-z]:[\\/]", re.ASCII), "a Windows path"),
     (re.compile(r"(?<![<\w.:/])/[A-Za-z0-9_.-]+/", re.ASCII), "an absolute path"),
@@ -111,14 +114,64 @@ def same_flat(a, b) -> bool:
             and all(a[k] == b[k] and isinstance(a[k], bool) == isinstance(b[k], bool) for k in b))
 
 
+def v3_fields(doc: dict, proto: dict, runs: list) -> list:
+    """The paths of everything strata-bench/v3 added that this document carries."""
+    streams = [r["stream"] for r in runs if isinstance(r.get("stream"), dict)]
+    return [path for path, here in (
+        ("needle", "needle" in doc), ("quality", "quality" in doc), ("protocol.needle", "needle" in proto),
+        ("protocol.quality", "quality" in proto), ("protocol.speed_source", "speed_source" in proto),
+        ("runs[].needle", any("needle" in r for r in runs)), ("runs[].speed_source", any("speed_source" in r for r in runs)),
+        ("runs[].size needle", any(r.get("size") == "needle" for r in runs)),
+        ("runs[].stream.decode_tps", any("decode_tps" in s for s in streams)),
+        ("runs[].stream.prompt_tps", any("prompt_tps" in s for s in streams))) if here]
+
+
+def exactly(entries, wanted) -> bool:
+    """The runs name exactly the wanted requests, each once (`entries` are the idents of the runs, None when a run does not name itself)."""
+    return None not in entries and len(entries) == len(set(entries)) and set(entries) == wanted
+
+
+def needle_ok(doc: dict, runs: list, streamed) -> bool:
+    """The needle block of a finished v3 result: one request per seed, each asking for the three codes, and a summary that agrees."""
+    needle = doc.get("needle")
+    seeds, codes = schema.NEEDLE_SEEDS, len(schema.NEEDLE_DEPTHS)
+    pool = [r for r in runs if r.get("size") == "needle"]
+
+    def mine(r):
+        n = r.get("needle")
+        return (isinstance(n, dict) and tnum(n.get("seed")) and n["seed"] == r.get("index") and tnum(n.get("codes")) and n["codes"] == codes
+                and tnum(n.get("found")) and 0 <= n["found"] <= n["codes"] and tnum(n.get("target_tokens")) and r.get("kind") == "run")
+    return (isinstance(needle, dict) and tnum(needle.get("seeds")) and needle["seeds"] == seeds and tnum(needle.get("codes")) and needle["codes"] == seeds * codes
+            and tnum(needle.get("found")) and 0 <= needle["found"] <= needle["codes"] and tnum(needle.get("target_tokens"))
+            and all(isinstance(needle.get(k), dict) and tnum(needle[k].get("median")) for k in ("prompt_tokens", "ttft_ms", "wall_ms"))
+            and exactly([ident(r.get("index")) for r in pool], {(i,) for i in range(1, seeds + 1)}) and all(mine(r) and streamed(r) for r in pool))
+
+
+def quality_ok(quality) -> bool:
+    """The quality block of a finished v3 result: counts that add up and opaque ids, nothing else."""
+    if not isinstance(quality, dict):
+        return False
+    n, right, ins, failed = quality.get("n"), quality.get("right"), quality.get("instruments"), quality.get("failed")
+
+    def count(x):
+        return safe_int(x) and x >= 0
+    if not (isinstance(quality.get("cases_sha256"), str) and schema._HEX.fullmatch(quality["cases_sha256"]) and count(n) and count(right) and right <= n
+            and isinstance(ins, dict) and ins and isinstance(failed, list)):
+        return False
+    if not all(isinstance(v, dict) and count(v.get("n")) and count(v.get("right")) and v["right"] <= v["n"] for v in ins.values()):
+        return False
+    return (sum(v["n"] for v in ins.values()) == n and sum(v["right"] for v in ins.values()) == right and len(failed) == n - right
+            and all(isinstance(f, str) and QUALITY_ID.fullmatch(f) for f in failed))
+
+
 def version_problems(doc: dict, proto: dict) -> list:
-    """v2 adds first-token timing, the suite and the host relation; v1 results must not carry them, and a v2 result must
-    declare the closed ones."""
+    """v2 adds first-token timing, the suite and the host relation, v3 the needle and quality blocks and the speed source; an older result must not carry
+    what a newer protocol added, and a v2 or v3 result must declare the closed ones."""
     out = []
-    v2 = doc.get("schema") == "strata-bench/v2"
+    v2, v3 = doc.get("schema") == "strata-bench/v2", doc.get("schema") == "strata-bench/v3"
     runner, sizes = view(doc.get("runner")), view(doc.get("sizes"))
     runs = [r for r in doc.get("runs") or [] if isinstance(r, dict)] if isinstance(doc.get("runs"), list) else []
-    if not v2:
+    if not (v2 or v3):
         present = [("runner.host_relation", "host_relation" in runner), ("protocol.suite", "suite" in proto),
                    ("protocol.blocks", "blocks" in proto), ("protocol.skipped", "skipped" in proto)]
         for block, data in (("agent", "agent" in doc), ("chat", "chat" in sizes), ("clients", "clients" in doc)):
@@ -126,16 +179,26 @@ def version_problems(doc: dict, proto: dict) -> list:
         present += [(f"runs[].{k}", any(k in r for r in runs)) for k in schema.V2_RUN_KEYS]
         present.append(("sizes.*.ttft_ms", any(isinstance(s, dict) and "ttft_ms" in s for s in sizes.values())))
         out.extend(f"{path} is only allowed in strata-bench/v2" for path, here in present if here)
+        out.extend(f"{path} is only allowed in strata-bench/v3" for path in v3_fields(doc, proto, runs))
         return out
+    if v2:
+        out.extend(f"{path} is only allowed in strata-bench/v3" for path in v3_fields(doc, proto, runs))
     if runner.get("host_relation") not in schema.HOST_RELATIONS:
         out.append("runner.host_relation must be one of " + ", ".join(schema.HOST_RELATIONS))
-    if proto.get("suite") not in schema.SUITES:
+    suite = proto.get("suite")
+    if v3:
+        if suite != "decide":
+            out.append("protocol.suite must be decide for strata-bench/v3")
+    elif suite not in schema.SUITES:
         out.append("protocol.suite must be one of " + ", ".join(schema.SUITES))
+    elif suite == "decide":
+        out.append("protocol.suite decide is only allowed in strata-bench/v3")
     blocks = proto.get("blocks")
     if not (isinstance(blocks, list) and blocks and all(b in schema.BLOCKS for b in blocks)):
         out.append("protocol.blocks must be a list of " + ", ".join(schema.BLOCKS))
         return out
-    suite = proto.get("suite")
+    if v2:
+        out.extend(f"block {b} is only allowed in strata-bench/v3" for b in V3_BLOCKS if b in blocks)
     if isinstance(suite, str) and suite in schema.SUITE_BLOCKS and blocks != schema.SUITE_BLOCKS[suite]:
         out.append(f"protocol.suite {suite} lists the blocks " + ", ".join(schema.SUITE_BLOCKS[suite]))
     skipped = proto.get("skipped")
@@ -145,17 +208,32 @@ def version_problems(doc: dict, proto: dict) -> list:
         skipped = []
     skipped_blocks = [k.get("block") for k in skipped or []]
     validity = view(doc.get("validity"))
+    failed_result = validity.get("status") == "failed"
     agent, clients = doc.get("agent"), doc.get("clients")
     A, C, H = schema.AGENT_PROTOCOL, schema.CLIENTS_PROTOCOL, schema.CHAT_PROTOCOL
+    speed = proto.get("speed_source") if v3 else "engine"      # where the speed numbers come from: the engine's timings, or the stream itself
+    if v3:
+        if speed not in ("engine", "stream") and not failed_result:
+            out.append("protocol.speed_source must be engine or stream")
+        if speed in ("engine", "stream"):
+            if any("speed_source" in r and r["speed_source"] != speed for r in runs):
+                out.append("runs[].speed_source must be the protocol.speed_source")
+            if speed == "stream" and any("timings" in r and r["timings"] != {} for r in runs):
+                out.append("a result with speed_source stream carries no timings")
+        if any("needle" in r and r.get("size") != "needle" for r in runs):
+            out.append("runs[].needle is only allowed on needle runs")
 
     def of(size, kind="run"):
         return [r for r in runs if r.get("size") == size and r.get("kind") == kind]
 
     def streamed(r):
-        """A finished request: its first-token time, total time, the engine's timings and token counts, and both hashes."""
+        """A finished request: its first-token time, total time, the speed numbers its speed source gives, the token counts, and both hashes."""
         st, t, k = r.get("stream"), r.get("timings"), r.get("tokens")
-        return (isinstance(st, dict) and tnum(st.get("ttft_ms")) and tnum(r.get("wall_ms"))
-                and isinstance(t, dict) and all(tnum(t.get(x)) for x in schema.REQUIRED_TIMINGS)
+        if speed == "stream":
+            speed_ok = (isinstance(st, dict) and tnum(st.get("decode_tps")) and tnum(st.get("prompt_tps")) and r.get("timings", {}) == {} and r.get("speed_source") == "stream")
+        else:
+            speed_ok = isinstance(t, dict) and all(tnum(t.get(x)) for x in schema.REQUIRED_TIMINGS) and (not v3 or r.get("speed_source") == "engine")
+        return (isinstance(st, dict) and tnum(st.get("ttft_ms")) and tnum(r.get("wall_ms")) and speed_ok
                 and isinstance(k, dict) and tnum(k.get("prompt")) and tnum(k.get("generated"))
                 and all(isinstance(r.get(h), str) and schema._HEX.fullmatch(r[h]) for h in ("request_sha256", "output_sha256")))
 
@@ -164,10 +242,6 @@ def version_problems(doc: dict, proto: dict) -> list:
 
     def summaries(sz):
         return all(summary(sz, k) for k in schema.SIZE_SUMMARIES)
-
-    def exactly(entries, wanted):
-        """The runs name exactly the wanted requests, each once (`entries` are the idents of the runs, None when a run does not name itself)."""
-        return None not in entries and len(entries) == len(set(entries)) and set(entries) == wanted
 
     # per block: (the content a finished result must carry, where that content is, what it is called in the message)
     sessions = agent.get("sessions") if isinstance(agent, dict) else None
@@ -210,16 +284,22 @@ def version_problems(doc: dict, proto: dict) -> list:
     first_ok = bool(summarized) and all(summaries(sizes[z]) and tnum(proto.get("runs")) and len(of(z)) == proto["runs"] and all(streamed(r) for r in of(z)) for z in summarized)
     parts = {"agent": (agent_ok, "agent" in doc, "agent.sessions"), "chat": (chat_ok, "chat" in sizes, "sizes.chat"),
              "clients": (clients_ok(), "clients" in doc, "clients"), "first-token": (first_ok, False, "ttft_ms in a text size and its streamed runs")}
+    protocols = dict(schema.BLOCK_PROTOCOLS, quality=schema.QUALITY_PROTOCOL)
+    if v3:
+        parts["needle"] = (needle_ok(doc, runs, streamed), "needle" in doc, "needle and its three runs")
+        parts["quality"] = (quality_ok(doc.get("quality")), "quality" in doc, "quality")
     for block, (complete, has_data, label) in parts.items():
         ran = block in blocks and block not in skipped_blocks
         if block != "first-token" and not ran and (has_data or block in proto or any(r.get("size") == block for r in runs)):
             out.append(f"{block} data is only allowed when the {block} block ran")
-        elif ran and validity.get("status") != "failed" and not complete:
+        elif ran and not failed_result and not complete:
             out.append(f"a result with the {block} block needs {label}")
-        if block != "first-token" and ran and not same_flat(proto.get(block), schema.BLOCK_PROTOCOLS[block]):
-            out.append(f"protocol.{block} is not standard-v2's")
+        if block != "first-token" and ran and not same_flat(proto.get(block), protocols[block]):
+            out.append(f"protocol.{block} is not standard-{'v3' if block in V3_BLOCKS else 'v2'}'s")
     if "agent" in skipped_blocks and not (tnum(doc.get("n_ctx")) and doc["n_ctx"] < schema.AGENT_MIN_CTX):
         out.append(f"protocol.skipped agent needs a server context under {schema.AGENT_MIN_CTX} tokens")
+    if "needle" in skipped_blocks and not (tnum(doc.get("n_ctx")) and doc["n_ctx"] < schema.NEEDLE_MIN_CTX):
+        out.append(f"protocol.skipped needle needs a server context under {schema.NEEDLE_MIN_CTX} tokens")
     return out
 
 
@@ -272,7 +352,7 @@ def problems(doc: dict) -> list:
     elif doc.get("schema") in schema.SCHEMA_IDS.values() and schema.SCHEMA_IDS[pid] != doc["schema"]:
         out.append(f"protocol {pid} is written in {schema.SCHEMA_IDS[pid]}, not {doc['schema']}")
     out.extend(version_problems(doc, proto))
-    known = {**schema.STANDARD_V1_PROMPTS, **(schema.STANDARD_V2_PROMPTS if pid == "standard-v2" else {})}
+    known = {**schema.STANDARD_V1_PROMPTS, **(schema.STANDARD_V2_PROMPTS if pid in ("standard-v2", "standard-v3") else {})}
     label = pid if isinstance(pid, str) and pid in schema.SCHEMA_IDS else "standard-v1"
     for name, h in schema.ordered(view(proto.get("prompt_sha256"))):
         if known.get(name) != h:
@@ -333,6 +413,10 @@ def profile_problems(doc: dict) -> list:
         if suite not in ("quick", "standard", "full"):
             return ["protocol.suite must be quick, standard or full: a set of sizes of one's own is not accepted"]
         want, label = schema.PROFILE_SIZES[suite], f"the {suite} suite"
+    elif pid == "standard-v3":
+        if proto.get("suite") != "decide":
+            return ["protocol.suite must be decide for standard-v3"]
+        want, label = schema.PROFILE_SIZES["decide"], "the decide suite"
     else:
         return []
     if set(sizes) != set(want):

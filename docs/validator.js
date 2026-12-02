@@ -91,27 +91,72 @@ function pyRepr(v) {
   return `'${esc.replace(/'/g, "\\'")}'`;
 }
 
-// v2 adds first-token timing, the suite and the host relation; a v1 result must not carry them, a v2 result must declare the closed ones.
+const emptyObj = (v) => isObj(v) && Object.keys(v).length === 0;
+// The paths of everything strata-bench/v3 added that this document carries.
+function v3Fields(doc, proto, runs) {
+  const streams = runs.filter((r) => isObj(r.stream)).map((r) => r.stream);
+  return [["needle", has(doc, "needle")], ["quality", has(doc, "quality")], ["protocol.needle", has(proto, "needle")], ["protocol.quality", has(proto, "quality")],
+    ["protocol.speed_source", has(proto, "speed_source")], ["runs[].needle", runs.some((r) => has(r, "needle"))], ["runs[].speed_source", runs.some((r) => has(r, "speed_source"))],
+    ["runs[].size needle", runs.some((r) => r.size === "needle")], ["runs[].stream.decode_tps", streams.some((x) => has(x, "decode_tps"))],
+    ["runs[].stream.prompt_tps", streams.some((x) => has(x, "prompt_tps"))]].filter(([, here]) => here).map(([path]) => path);
+}
+// The runs name exactly the wanted requests, each once (`entries` are the idents of the runs, null when a run does not name itself).
+const exactly = (entries, wanted) => !entries.includes(null) && entries.length === new Set(entries).size && entries.length === wanted.length && wanted.every((w) => entries.includes(w));
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+// The needle block of a finished v3 result: one request per seed, each asking for the three codes, and a summary that agrees.
+function needleOk(doc, runs, streamed, data) {
+  const needle = doc.needle;
+  const seeds = data.needle_seeds, codes = data.needle_codes_per_seed;
+  const pool = runs.filter((r) => r.size === "needle");
+  const mine = (r) => {
+    const n = r.needle;
+    return isObj(n) && tnum(n.seed) && n.seed === r.index && tnum(n.codes) && n.codes === codes && tnum(n.found) && n.found >= 0 && n.found <= n.codes && tnum(n.target_tokens) && r.kind === "run";
+  };
+  return isObj(needle) && tnum(needle.seeds) && needle.seeds === seeds && tnum(needle.codes) && needle.codes === seeds * codes
+    && tnum(needle.found) && needle.found >= 0 && needle.found <= needle.codes && tnum(needle.target_tokens)
+    && ["prompt_tokens", "ttft_ms", "wall_ms"].every((k) => isObj(needle[k]) && tnum(needle[k].median))
+    && exactly(pool.map((r) => ident(r.index)), range(1, seeds).map(String)) && pool.every((r) => mine(r) && streamed(r));
+}
+// The quality block of a finished v3 result: counts that add up and opaque ids, nothing else.
+function qualityOk(quality, data) {
+  if (!isObj(quality)) return false;
+  const { n, right, instruments: ins, failed } = quality;
+  const count = (x) => tnum(x) && Number.isSafeInteger(x) && x >= 0;
+  if (!(typeof quality.cases_sha256 === "string" && new RegExp(data.hex_re).test(quality.cases_sha256) && count(n) && count(right) && right <= n && isObj(ins) && Object.keys(ins).length > 0 && Array.isArray(failed))) return false;
+  const rows = Object.values(ins);
+  if (!rows.every((v) => isObj(v) && count(v.n) && count(v.right) && v.right <= v.n)) return false;
+  const idRe = new RegExp(data.quality_id_re);
+  return rows.reduce((t, v) => t + v.n, 0) === n && rows.reduce((t, v) => t + v.right, 0) === right && failed.length === n - right && failed.every((f) => typeof f === "string" && idRe.test(f));
+}
+
+// v2 adds first-token timing, the suite and the host relation, v3 the needle and quality blocks and the speed source; an older result must not carry
+// what a newer protocol added, and a v2 or v3 result must declare the closed ones.
 function versionProblems(doc, proto, data, out) {
-  const v2 = doc.schema === "strata-bench/v2";
+  const v2 = doc.schema === "strata-bench/v2", v3 = doc.schema === "strata-bench/v3";
   const runner = isObj(doc.runner) ? doc.runner : {};
   const sizes = isObj(doc.sizes) ? doc.sizes : {};
   const runs = Array.isArray(doc.runs) ? doc.runs.filter(isObj) : [];
-  if (!v2) {
+  if (!(v2 || v3)) {
     const present = [["runner.host_relation", has(runner, "host_relation")], ["protocol.suite", has(proto, "suite")], ["protocol.blocks", has(proto, "blocks")], ["protocol.skipped", has(proto, "skipped")]];
     for (const [block, data] of [["agent", has(doc, "agent")], ["chat", has(sizes, "chat")], ["clients", has(doc, "clients")]]) present.push([`protocol.${block}`, has(proto, block)], [block === "chat" ? "sizes.chat" : block, data]);
     for (const k of data.v2_run_keys) present.push([`runs[].${k}`, runs.some((r) => has(r, k))]);
     present.push(["sizes.*.ttft_ms", Object.values(sizes).some((s) => isObj(s) && has(s, "ttft_ms"))]);
     for (const [path, here] of present) if (here) out.push(`${path} is only allowed in strata-bench/v2`);
+    for (const path of v3Fields(doc, proto, runs)) out.push(`${path} is only allowed in strata-bench/v3`);
     return;
   }
+  if (v2) for (const path of v3Fields(doc, proto, runs)) out.push(`${path} is only allowed in strata-bench/v3`);
   if (!data.host_relations.includes(runner.host_relation)) out.push("runner.host_relation must be one of " + data.host_relations.join(", "));
-  if (!data.suites.includes(proto.suite)) out.push("protocol.suite must be one of " + data.suites.join(", "));
+  if (v3) {
+    if (proto.suite !== "decide") out.push("protocol.suite must be decide for strata-bench/v3");
+  } else if (!data.suites.includes(proto.suite)) out.push("protocol.suite must be one of " + data.suites.join(", "));
+  else if (proto.suite === "decide") out.push("protocol.suite decide is only allowed in strata-bench/v3");
   const blocks = proto.blocks;
   if (!(Array.isArray(blocks) && blocks.length > 0 && blocks.every((b) => data.blocks.includes(b)))) {
     out.push("protocol.blocks must be a list of " + data.blocks.join(", "));
     return;
   }
+  if (v2) for (const b of data.v3_blocks) if (blocks.includes(b)) out.push(`block ${b} is only allowed in strata-bench/v3`);
   const suiteBlocks = typeof proto.suite === "string" && Object.prototype.hasOwnProperty.call(data.suite_blocks, proto.suite) ? data.suite_blocks[proto.suite] : null;
   if (suiteBlocks && !(blocks.length === suiteBlocks.length && blocks.every((b, i) => b === suiteBlocks[i]))) out.push(`protocol.suite ${proto.suite} lists the blocks ` + suiteBlocks.join(", "));
   let skipped = proto.skipped;
@@ -121,17 +166,27 @@ function versionProblems(doc, proto, data, out) {
   }
   const skippedBlocks = (Array.isArray(skipped) ? skipped : []).map((k) => (isObj(k) ? k.block : undefined));
   const status = isObj(doc.validity) ? doc.validity.status : undefined;
-  const agent = doc.agent, clients = doc.clients, P = data.block_protocols;
+  const failedResult = status === "failed";
+  const agent = doc.agent, clients = doc.clients, P = { ...data.block_protocols, quality: data.quality_protocol };
+  const speed = v3 ? proto.speed_source : "engine";       // where the speed numbers come from: the engine's timings, or the stream itself
+  if (v3) {
+    if (speed !== "engine" && speed !== "stream" && !failedResult) out.push("protocol.speed_source must be engine or stream");
+    if (speed === "engine" || speed === "stream") {
+      if (runs.some((r) => has(r, "speed_source") && r.speed_source !== speed)) out.push("runs[].speed_source must be the protocol.speed_source");
+      if (speed === "stream" && runs.some((r) => has(r, "timings") && !emptyObj(r.timings))) out.push("a result with speed_source stream carries no timings");
+    }
+    if (runs.some((r) => has(r, "needle") && r.size !== "needle")) out.push("runs[].needle is only allowed on needle runs");
+  }
   const of = (size, kind = "run") => runs.filter((r) => r.size === size && r.kind === kind);
-  // a finished request: its first-token time, total time, the engine's timings and token counts, and both hashes
+  // a finished request: its first-token time, total time, the speed numbers its speed source gives, the token counts, and both hashes
   const hex = new RegExp(data.hex_re);
-  const streamed = (r) => isObj(r.stream) && tnum(r.stream.ttft_ms) && tnum(r.wall_ms) && isObj(r.timings) && data.required_timings.every((x) => tnum(r.timings[x]))
+  const speedOk = (r) => (speed === "stream"
+    ? isObj(r.stream) && tnum(r.stream.decode_tps) && tnum(r.stream.prompt_tps) && (!has(r, "timings") || emptyObj(r.timings)) && r.speed_source === "stream"
+    : isObj(r.timings) && data.required_timings.every((x) => tnum(r.timings[x])) && (!v3 || r.speed_source === "engine"));
+  const streamed = (r) => isObj(r.stream) && tnum(r.stream.ttft_ms) && tnum(r.wall_ms) && speedOk(r)
     && isObj(r.tokens) && tnum(r.tokens.prompt) && tnum(r.tokens.generated) && ["request_sha256", "output_sha256"].every((h) => typeof r[h] === "string" && hex.test(r[h]));
   const summary = (sz, key = "ttft_ms") => isObj(sz) && isObj(sz[key]) && tnum(sz[key].median);
   const summaries = (sz) => data.size_summaries.every((k) => summary(sz, k));
-  // the runs name exactly the wanted requests, each once (`entries` are the idents of the runs, null when a run does not name itself)
-  const exactly = (entries, wanted) => !entries.includes(null) && entries.length === new Set(entries).size && entries.length === wanted.length && wanted.every((w) => entries.includes(w));
-  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const sessions = isObj(agent) ? agent.sessions : undefined;
   const counts = P.clients.counts.split(",").map(Number);
   const agentOk = Array.isArray(sessions) && sessions.length === P.agent.sessions && sessions.every((x) => isObj(x) && data.agent_session_keys.every((k) => tnum(x[k])))
@@ -169,13 +224,18 @@ function versionProblems(doc, proto, data, out) {
     clients: [clientsOk(), has(doc, "clients"), "clients"],
     "first-token": [firstOk, false, "ttft_ms in a text size and its streamed runs"],
   };
+  if (v3) {
+    parts.needle = [needleOk(doc, runs, streamed, data), has(doc, "needle"), "needle and its three runs"];
+    parts.quality = [qualityOk(doc.quality, data), has(doc, "quality"), "quality"];
+  }
   for (const [block, [complete, hasData, label]] of Object.entries(parts)) {
     const ran = blocks.includes(block) && !skippedBlocks.includes(block);
     if (block !== "first-token" && !ran && (hasData || has(proto, block) || runs.some((r) => r.size === block))) out.push(`${block} data is only allowed when the ${block} block ran`);
-    else if (ran && status !== "failed" && !complete) out.push(`a result with the ${block} block needs ${label}`);
-    if (block !== "first-token" && ran && !sameFlat(proto[block], P[block])) out.push(`protocol.${block} is not standard-v2's`);
+    else if (ran && !failedResult && !complete) out.push(`a result with the ${block} block needs ${label}`);
+    if (block !== "first-token" && ran && !sameFlat(proto[block], P[block])) out.push(`protocol.${block} is not standard-${data.v3_blocks.includes(block) ? "v3" : "v2"}'s`);
   }
   if (skippedBlocks.includes("agent") && !(tnum(doc.n_ctx) && doc.n_ctx < data.agent_min_ctx)) out.push(`protocol.skipped agent needs a server context under ${data.agent_min_ctx} tokens`);
+  if (skippedBlocks.includes("needle") && !(tnum(doc.n_ctx) && doc.n_ctx < data.needle_min_ctx)) out.push(`protocol.skipped needle needs a server context under ${data.needle_min_ctx} tokens`);
 }
 
 // Two flat objects with equal values; a boolean never equals a number (Python's True == 1 would, JavaScript's does not).
@@ -227,7 +287,7 @@ export function problems(doc, data) {
   else if (schemaKnown && schemaIds[pid] !== doc.schema) out.push(`protocol ${pid} is written in ${schemaIds[pid]}, not ${doc.schema}`);
   versionProblems(doc, proto, data, out);
   if (isObj(proto.prompt_sha256)) {
-    const known = pid === "standard-v2" ? { ...data.prompts, ...data.prompts_v2 } : data.prompts;
+    const known = pid === "standard-v2" || pid === "standard-v3" ? { ...data.prompts, ...data.prompts_v2 } : data.prompts;
     const label = typeof pid === "string" && has(schemaIds, pid) ? pid : "standard-v1";
     for (const [name, h] of Object.entries(proto.prompt_sha256).sort(byUnit)) if (!has(known, name) || known[name] !== h) out.push(`prompt ${name} is not ${label}'s`);
   }
@@ -277,6 +337,10 @@ export function profileProblems(doc, data) {
     if (!["quick", "standard", "full"].includes(proto.suite)) return ["protocol.suite must be quick, standard or full: a set of sizes of one's own is not accepted"];
     want = data.profile_sizes[proto.suite];
     label = `the ${proto.suite} suite`;
+  } else if (proto.id === "standard-v3") {
+    if (proto.suite !== "decide") return ["protocol.suite must be decide for standard-v3"];
+    want = data.profile_sizes.decide;
+    label = "the decide suite";
   } else return [];
   const have = Object.keys(sizes);
   if (have.length !== want.length || !want.every((k) => has(sizes, k))) return [`sizes must be exactly ${want.join(", ")} for ${label} (found ${[...have].sort(byUnit2).join(", ") || "none"})`];
