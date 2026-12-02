@@ -28,7 +28,7 @@
     var s = I.summary(rows), latest = s.latest;
     var eng = s.engines.length > 1 ? s.engines[0] + " to " + s.engines[s.engines.length - 1] : s.engines[0] || "";
     var items = [
-      [fmt(s.results, 0), "results", fmt(s.protocols.v1, 0) + " standard-v1 · " + fmt(s.protocols.v2, 0) + " standard-v2"],
+      [fmt(s.results, 0), "results", fmt(s.protocols.v1, 0) + " standard-v1 · " + fmt(s.protocols.v2, 0) + " standard-v2" + (s.protocols.v3 ? " · " + fmt(s.protocols.v3, 0) + " standard-v3" : "")],
       [fmt(s.machines, 0), "machines", fmt(s.gpus, 0) + " GPU model" + (s.gpus === 1 ? "" : "s")],
       [fmt(s.engines.length, 0), "Strata versions", eng],
       [fmt(s.contributors.length, 0), "contributors", "Thank you: see who ran strata-bench", "contributors.html"],
@@ -94,7 +94,7 @@
     g += "<text class='axis-title' x='" + (L + W - R) / 2 + "' y='" + (H - 6) + "' text-anchor='middle'>prompt speed, medium prompt (tok/s)</text>" +
       "<text class='axis-title' x='14' y='" + (T + H - B) / 2 + "' text-anchor='middle' transform='rotate(-90 14 " + (T + H - B) / 2 + ")'>decode speed (tok/s)</text>";
     pts.forEach(function (p) {
-      var r = p.row, m = mc[p.machine], cx = X(p.x), cy = Y(p.y), v2 = r.protocol === "standard-v2";
+      var r = p.row, m = mc[p.machine], cx = X(p.x), cy = Y(p.y), v2 = r.protocol === "standard-v2" || r.protocol === "standard-v3";
       var shape = v2 ? "<rect class='dot " + m.cls + "' x='" + (cx - 6) + "' y='" + (cy - 6) + "' width='12' height='12' transform='rotate(45 " + cx + " " + cy + ")'/>" : "<circle class='dot " + m.cls + "' cx='" + cx + "' cy='" + cy + "' r='6.5'/>";
       g += "<a href='" + esc(link(r.id)) + "'>" + shape + "<title>" + esc(m.label + " · " + (r.model || "") + " " + (r.quant || "") + " · engine " + r.engine + " · " + r.protocol + (r.by ? " · by " + r.by : "")) + "\n" + fmt(p.x, 0) + " tok/s prompt, " + fmt(p.y, 1) + " tok/s decode</title></a>";
     });
@@ -113,7 +113,7 @@
     });
     var used = {}; pts.forEach(function (p) { used[p.machine] = (used[p.machine] || 0) + 1; });
     var legend = Object.keys(used).sort().map(function (k) { return "<span class='key'><i class='sw " + mc[k].cls + "'></i>" + esc(mc[k].label) + "</span>"; }).join("");
-    var shapes = "<span class='key'><i class='sw round'></i>standard-v1</span><span class='key'><i class='sw diamond'></i>standard-v2</span>";
+    var shapes = "<span class='key'><i class='sw round'></i>standard-v1</span><span class='key'><i class='sw diamond'></i>standard-v2" + (pts.some(function (p) { return p.row.protocol === "standard-v3"; }) ? " and standard-v3" : "") + "</span>";
     var controls = "<div class='axes'><button type='button' class='z' data-zoom='+' title='Zoom in' aria-label='Zoom in'>+</button><button type='button' class='z' data-zoom='-' title='Zoom out' aria-label='Zoom out'>−</button>" +
       "<button type='button' data-fit>Fit to data</button><button type='button' data-reset>Reset</button></div>";
     var outside = all.length - pts.length ? " " + (all.length - pts.length) + " of " + all.length + " results are outside this range; Reset shows them all." : "";

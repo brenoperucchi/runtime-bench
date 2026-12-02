@@ -1,16 +1,16 @@
 # strata-bench protocols
 
-What the runner sends and records, so results can be compared and challenged. There are two protocols. A result says which one it follows in `protocol.id`, and the dashboard shows it.
+What the runner sends and records, so results can be compared and challenged. There are three protocols. A result says which one it follows in `protocol.id`, and the dashboard shows it.
 
-| | `standard-v1` | `standard-v2` |
-|---|---|---|
-| Schema | `strata-bench/v1` | `strata-bench/v2` (v1 plus new fields; v1 results stay valid) |
-| How to run it | the default: no `--protocol` | `--protocol standard-v2` |
-| What it measures | prompt and decode speed per prompt size, probes of short requests | everything in v1's text sizes, plus time to the first token, a short chat, a five-turn agent session with the prompt cache, and several clients at once |
-| Where the time to the first token comes from | not measured | measured by the client; includes the network, so a v2 result declares where the client ran (`runner.host_relation`) |
-| Status | in use: the published results so far follow it | implemented and tested against test servers, with two blind reviews and a security check; its first measurement against a real Strata server is still to come |
+| | `standard-v1` | `standard-v2` | `standard-v3` |
+|---|---|---|---|
+| Schema | `strata-bench/v1` | `strata-bench/v2` (v1 plus new fields; v1 results stay valid) | `strata-bench/v3` (v2 plus new fields; v1 and v2 results stay valid) |
+| How to run it | the default: no `--protocol` | `--protocol standard-v2` | `--protocol standard-v3 --suite decide` |
+| What it measures | prompt and decode speed per prompt size, probes of short requests | everything in v1's text sizes, plus time to the first token, a short chat, a five-turn agent session with the prompt cache, and several clients at once | the `decide` suite: first token, a short chat, the medium and long prompts, a needle test with three codes hidden in a long text, and an imported quality count |
+| Where the time to the first token comes from | not measured | measured by the client; includes the network, so a v2 result declares where the client ran (`runner.host_relation`) | as in v2 |
+| Status | in use: the published results so far follow it | implemented and tested against test servers, with two blind reviews and a security check; its first measurement against a real Strata server is still to come | implemented and tested against test servers; no real measurement has been published yet |
 
-There is no third protocol. Results of the two protocols sit side by side on the dashboard and are never ranked against each other on the fields only one of them has. [standard-v1](#standard-v1) comes first; [standard-v2](#standard-v2) builds on it.
+Results of the three protocols sit side by side on the dashboard and are never ranked against each other on the fields only one of them has. [standard-v1](#standard-v1) comes first; [standard-v2](#standard-v2) and [standard-v3](#standard-v3) each build on the one before.
 
 ## standard-v1
 
@@ -130,3 +130,55 @@ A block the server cannot run is skipped with its closed reason and still listed
 ### Declared text is limited, and the gate is a filter
 
 Fields the person who ran the benchmark fills in (the label, names of hardware, model and build, notes in warnings) are limited text: any string or key is at most 200 characters, and the filters described above refuse paths, private addresses, private hostnames (a name ending in `.internal`, `.local`, `.lan`, `.corp`, `.home`, `.intranet`, `.localdomain` or `.private`), tokens with a known prefix, credentials in the recorded arguments and unpaired surrogates. These are filters, not a proof: they cannot tell a harmless sentence from one that hides a secret in plain words. **Read a result file before you share it**, and keep free text out of it.
+
+## standard-v3
+
+`standard-v3` is additive to `standard-v2`. A result is written in schema `strata-bench/v3`, keeps every field of v2 (including `runner.host_relation`, the suite and its blocks, and the closed skip reasons), and the validator accepts all three schemas. A v1 or v2 result must not carry the new fields. Run it with `--protocol standard-v3 --suite decide`; `decide` is the only suite of this protocol.
+
+### The decide suite
+
+| Suite | Runs | Blocks listed |
+|---|---|---|
+| `decide` | chat, medium, long, needle | `first-token`, `chat`, `needle`, `quality` |
+
+The sizes measured are `chat`, `medium` and `long`, with the same prompts and the same streamed calls as the v2 `quick` suite (thinking off, first-token time, the same hashes). `needle` is a block, not a size, and `quality` is imported, not run. `sizes` holds exactly `chat`, `medium` and `long`.
+
+### The needle block
+
+A test of whether the server finds what it was told at a long context, and how long that takes.
+
+- **Three seeds, one request each.** For each seed the runner builds a haystack from the public prompts: `medium.txt`, `long.txt` and `xlong.txt`, each without its first paragraph (the task it asks for), joined and repeated as often as needed, and cut at a line break. The prompt hashes are in `protocol.prompt_sha256` as for the other prompts.
+- **Three codes per seed.** Each code is `VAULT-` and five digits, derived from the SHA-256 of the seed and the depth, written on a line of its own as `Vault access code N of 3: VAULT-xxxxx` and placed at 10, 50 and 90 percent of the haystack. The question asks for the three codes, in order, separated by spaces.
+- **Size.** The target is the smaller of 200,000 tokens and 90% of the server context. The runner first sends one small calibration request to measure characters per token from the server's own `usage.prompt_tokens` (3.5 when the server gives no count), then sizes the haystack to the target. The real prompt tokens are recorded, and a prompt more than 10% off the target adds a warning.
+- **Request.** Streamed, thinking off, temperature 0, at most 32 tokens, `cache_prompt` false, and a first line of its own (`[strata-bench needle run <seed>]`).
+- **Found.** A code counts as found when its text appears in the answer. The answer is never stored, only its hash.
+- **Per request** (`runs[]` with `size: needle`): `needle` with `seed`, `codes` (3), `found` and `target_tokens`, plus the usual tokens, first-token time and wall time. **Top level** `needle`: `seeds` (3), `codes` (9), `found`, `target_tokens`, and the median, minimum and maximum over the seeds of `prompt_tokens`, `ttft_ms` and `wall_ms`.
+- **Skipped, not failed:** a server context under 32,768 tokens skips the block with the reason `context_too_small` and no `needle` data.
+- `protocol.needle` repeats the fixed settings and the validator rejects any other values.
+
+### Where the speed comes from: `speed_source`
+
+`protocol.speed_source` is `engine` or `stream`, for the whole run, and every request repeats it in `runs[].speed_source`.
+
+- `engine`: the server sent `timings` and the speeds are its own, as in v2.
+- `stream`: the server sent no `timings` (Basalt is one). The runner then derives the speeds from the stream: decode speed is `usage.completion_tokens` divided by the time between the first and the last piece of text, and prompt speed is `usage.prompt_tokens` divided by the time to the first token. These go in `runs[].stream.decode_tps` and `runs[].stream.prompt_tps`, there are no `timings`, and the size summaries are built from them. A stream without `usage` is not measured, because counting pieces is not counting tokens. The tokens the server reused from its cache are unknown in this mode.
+- **A run is one or the other.** The first request decides. A server that sends timings for some requests and not for others stops the run.
+- **Why stream numbers are not comparable with engine ones.** Prompt speed taken from the time to the first token includes the network, the queue and the first sampling step, not only prompt processing, so it reads lower than the engine's figure for the same work. Decode speed from the stream depends on how the server groups tokens into pieces and on the network, and it leaves out the first token. The two kinds of number answer slightly different questions. The validator accepts both, the result carries a warning, and the dashboard marks stream results with a `stream` badge. Compare a stream result only with other stream results.
+
+### The quality block (imported)
+
+The runner does not run quality cases. A separate tool, llm-bench, runs them and writes a file with the schema `quality-mini/v1`; `--quality-result PATH` imports it. The result gets only counts and opaque ids:
+
+- **Copied:** `cases_sha256` (the hash of the case set), `n` and `right`, `instruments` (a name with its own `n` and `right`, for example `goldset` and `mfc`), `failed` (case ids of the form `q003`, nothing else) and `runner` (name, version and commit of llm-bench).
+- **Not copied:** the file's model, server, date and schema fields, and any other key. No prompt, no answer and no free text is ever read into the result.
+- **Checked on import:** the schema string; the instruments' `n` and `right` add up to `n` and `right`; `right` is not above `n`; the number of failed ids is `n` minus `right`; and the file's model family and quantization are the speed run's. A file that fails any of these is refused with a clear error.
+- **Skipped, not failed:** without a file, the block is recorded in `protocol.skipped` with the reason `quality_result_missing`.
+- `protocol.quality` repeats the fixed settings llm-bench declares (temperature 0, reasoning off, automatic scoring) and the validator rejects any other values. The score is a count of cases answered right, never a judgment by a model.
+
+### What the validator asks of a v3 result
+
+- **Identity:** schema `strata-bench/v3`, `protocol.id` `standard-v3`, suite `decide` with exactly the blocks `first-token`, `chat`, `needle`, `quality`, and the measured sizes `chat`, `medium`, `long`.
+- **Needle:** present unless skipped with `context_too_small` while the numeric `n_ctx` is under 32,768; `seeds` is 3, `codes` is 9, `found` is not above `codes`, and the runs of size `needle` match.
+- **Quality:** present unless skipped with `quality_result_missing`; the sums, the failed-id count and the id and hash patterns hold as described above.
+- **Speed source:** with `engine`, every finished request has the engine timings v2 requires; with `stream`, none has timings and each has `stream.decode_tps` and `stream.prompt_tps`; `protocol.speed_source` matches every request.
+- **Nothing backwards:** v1 and v2 results must not carry `needle`, `quality`, `speed_source` or the new `stream` fields. The gate's key whitelist already refuses any key it does not know.

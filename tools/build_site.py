@@ -41,6 +41,16 @@ def med(x):
     return x.get("median") if isinstance(x, dict) else None
 
 
+def v3_fields(doc: dict) -> dict:
+    """What a standard-v3 result adds to its row: where the speeds came from, the needle block and the imported quality block (counts only; ids, hashes and runner names stay in the file)."""
+    n, q = doc.get("needle"), doc.get("quality")
+    needle = {"found": n.get("found"), "codes": n.get("codes"), "target_tokens": n.get("target_tokens"),
+              "prompt_tokens_median": med(n.get("prompt_tokens")), "wall_ms_median": med(n.get("wall_ms"))} if isinstance(n, dict) else None
+    quality = {"n": q.get("n"), "right": q.get("right"),
+               "instruments": {k: {"n": v.get("n"), "right": v.get("right")} for k, v in (q.get("instruments") or {}).items() if isinstance(v, dict)}} if isinstance(q, dict) else None
+    return {"speed_source": (doc.get("protocol") or {}).get("speed_source"), "needle": needle, "quality": quality}
+
+
 def row(rel: str, doc: dict) -> dict:
     m, e, mo = doc.get("machine") or {}, doc.get("engine") or {}, doc.get("model") or {}
     cfg, val = doc.get("config") or {}, doc.get("validity") or {}
@@ -54,6 +64,7 @@ def row(rel: str, doc: dict) -> dict:
             sizes[name].update(read_median=s.get("read_median"), reused_median=s.get("reused_median"))
     proto, runner, agent = doc.get("protocol") or {}, doc.get("runner") or {}, doc.get("agent") or {}
     return {
+        **(v3_fields(doc) if proto.get("id") == "standard-v3" else {}),      # only v3 rows carry these keys, so v1 and v2 rows are what they always were
         "id": rel,
         "protocol": proto.get("id"), "suite": proto.get("suite"), "host_relation": runner.get("host_relation"),
         "agent": {"hit_pct": med(agent.get("hit_pct")), "reread_tokens": med(agent.get("reread_tokens")),

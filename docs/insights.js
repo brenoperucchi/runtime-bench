@@ -222,7 +222,7 @@
       results: rows.length, failed: rows.length - good.length,
       machines: set(function (r) { return keys[r.id]; }).length, gpus: set(function (r) { return r.gpu; }).length,
       engines: engines, contributors: set(function (r) { return r.by; }).sort(), latest: latest || null,
-      protocols: { v1: rows.filter(function (r) { return r.protocol === "standard-v1"; }).length, v2: rows.filter(function (r) { return r.protocol === "standard-v2"; }).length }
+      protocols: { v1: rows.filter(function (r) { return r.protocol === "standard-v1"; }).length, v2: rows.filter(function (r) { return r.protocol === "standard-v2"; }).length, v3: rows.filter(function (r) { return r.protocol === "standard-v3"; }).length }
     };
   }
 

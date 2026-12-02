@@ -104,11 +104,12 @@
     var cards = [[gpuCard, "GPU", gpus], [(mo.family ? shortModel(mo.family) : (doc.model_path || "–")) + (mo.quant ? " " + mo.quant : ""), "model", modelFull], [e.version || doc.build_info || "–", "engine"], [num(doc.n_ctx, 0), "context tokens"], [(cfg.config_origin || "–") + (cfg.config_origin_verified ? " (verified)" : ""), "config origin"]];
     cards.forEach(function (c) { var d = el("div", null, "card"); var b = el("b", c[0]); if (String(c[0]).length > 18) b.className = "long"; if (c[2] && c[2] !== c[0]) d.title = c[2]; put(d, b, el("span", c[1])); $("cards").append(d); });
     if (proto.suite) { var pc = el("div", null, "card"); put(pc, el("b", proto.id + " · " + proto.suite), el("span", "protocol" + ((doc.runner || {}).host_relation && doc.runner.host_relation !== "same-host" ? ", client on the " + doc.runner.host_relation : ""))); $("cards").append(pc); }
+    if (proto.speed_source === "stream") { var st = el("div", null, "card"); st.title = "Speeds were derived from the token stream (usage and chunk times), because the server sent no engine timings. They are not comparable with engine-timed results."; put(st, put(el("b"), el("span", "stream", "pill warnings")), el("span", "speed source")); $("cards").append(st); }
     var sc = el("div", null, "card"); put(sc, put(el("b"), pill), el("span", (val.warnings || []).length ? (val.warnings.length + " warning(s)") : "status")); $("cards").append(sc);
 
     // 1. speeds with their ranges
     var sizes = SIZE_ORDER.filter(function (s) { return doc.sizes && doc.sizes[s]; });
-    var s1 = section("Speeds by prompt size", "Median of the measured runs, with the lowest and highest run in parentheses. Prompt speed is the engine's own prompt processing rate; decode speed is the rate while generating.");
+    var s1 = section("Speeds by prompt size", proto.speed_source === "stream" ? "Median of the measured runs, with the lowest and highest run in parentheses. The server sent no engine timings, so both speeds are derived from the token stream (prompt speed from the first-token time, decode speed from the time between the first and last piece of text). They are not comparable with engine-timed results." : "Median of the measured runs, with the lowest and highest run in parentheses. Prompt speed is the engine's own prompt processing rate; decode speed is the rate while generating.");
     s1.append(table(["Size", "Prompt tokens", "Reused", "Generated", "Prompt tok/s", "Decode tok/s", "Prompt ms", "Wall ms", "Runs"], sizes.map(function (sz) {
       var S = doc.sizes[sz], rs = runsOf(doc, sz, "run");
       return [sz, num(median(rs.map(function (r) { return (r.tokens || {}).prompt; })), 0), num(median(rs.map(function (r) { return (r.tokens || {}).reused; })), 0), num(median(rs.map(function (r) { return (r.tokens || {}).generated; })), 0),
@@ -160,6 +161,18 @@
       }).filter(function (q) { return q.x !== null && q.x !== undefined; }).sort(function (a, b) { return a.x - b.x; });
       if (ttp.length > 1) sf.append(chart(ttp, "prompt tokens", "first token (ms)"));
     }
+    if (doc.needle && typeof doc.needle === "object") {
+      var N = doc.needle, sn = section("Needle", "Three seeds, each one request: a long text with three codes hidden at 10, 50 and 90 percent depth, asked back in one answer. A code is found when its text appears in the answer. The answers themselves are not kept.");
+      sn.append(table(["Codes found", "Codes asked", "Seeds", "Target tokens", "Prompt tokens", "First token ms", "Wall ms"],
+        [[num(N.found, 0), num(N.codes, 0), num(N.seeds, 0), num(N.target_tokens, 0), rng(N.prompt_tokens, 0), rng(N.ttft_ms, 0), rng(N.wall_ms, 0)]], 0));
+      var nruns = runsOf(doc, "needle", "run");
+      if (nruns.length) sn.append(table(["Seed", "Codes found", "Codes asked", "Prompt tokens"], nruns.map(function (r) { var q = r.needle || {}; return [q.seed === undefined ? r.index : q.seed, num(q.found, 0), num(q.codes, 0), num((r.tokens || {}).prompt, 0)]; }), 0));
+    }
+    if (doc.quality && typeof doc.quality === "object") {
+      var Q = doc.quality, sq = section("Quality", "Counts imported from a separate quality run (schema quality-mini/v1). Only counts are kept in the result: no prompts, answers or case identifiers are shown here.");
+      var inst = Object.keys(Q.instruments || {}).sort();
+      sq.append(table(["Instrument", "Right", "Cases", "Right %"], inst.map(function (k) { var i = Q.instruments[k] || {}; return [k, num(i.right, 0), num(i.n, 0), i.n ? num(100 * i.right / i.n, 1) : "–"]; }).concat([["all", num(Q.right, 0), num(Q.n, 0), Q.n ? num(100 * Q.right / Q.n, 1) : "–"]]), 1));
+    }
     if (doc.agent && (doc.agent.sessions || []).length) {
       var A = doc.agent, turnKeys = Object.keys(A.turns || {}).sort();
       var sa = section("Agent session", "A five-turn conversation: each turn adds one file and a question, the server's own answer goes back into the history, and the prompt cache is on. After turn 1 a working cache means each turn reads only what is new, so tokens read stay flat while tokens from the cache grow.");
@@ -202,9 +215,9 @@
 
     // 7. validity and protocol
     var s7 = section("Validity and protocol");
-    put(s7, kv({ status: val.status, protocol: proto.id, suite: proto.suite, blocks: (proto.blocks || []).join(", "), skipped: (proto.skipped || []).map(function (k) { return k.block + ": " + k.reason; }).join(", "), host_relation: (doc.runner || {}).host_relation,
+    put(s7, kv({ status: val.status, protocol: proto.id, suite: proto.suite, blocks: (proto.blocks || []).join(", "), skipped: (proto.skipped || []).map(function (k) { return k.block + ": " + k.reason; }).join(", "), host_relation: (doc.runner || {}).host_relation, speed_source: proto.speed_source,
       warmup: proto.warmup, runs: proto.runs, max_tokens: proto.max_tokens, runner: (doc.runner || {}).name ? doc.runner.name + " " + doc.runner.version + (doc.runner.commit ? " (" + doc.runner.commit + ")" : "") : null },
-      [["status", "Status"], ["protocol", "Protocol"], ["suite", "Suite"], ["blocks", "Blocks"], ["skipped", "Skipped blocks"], ["host_relation", "Client ran on"], ["warmup", "Warm-up requests"], ["runs", "Measured runs"], ["max_tokens", "Max generated tokens"], ["runner", "Runner"]]));
+      [["status", "Status"], ["protocol", "Protocol"], ["suite", "Suite"], ["blocks", "Blocks"], ["skipped", "Skipped blocks"], ["host_relation", "Client ran on"], ["speed_source", "Speed source"], ["warmup", "Warm-up requests"], ["runs", "Measured runs"], ["max_tokens", "Max generated tokens"], ["runner", "Runner"]]));
     if (val.failure) put(s7, el("p", "Failure: " + val.failure.kind + " at " + val.failure.where, "pill failed"));
     if ((val.warnings || []).length) { var ul = el("ul", null, "warnlist"); val.warnings.forEach(function (w) { ul.append(el("li", w)); }); put(s7, el("h3", "Warnings"), ul); }
     var hashes = Object.keys(proto.prompt_sha256 || {});
