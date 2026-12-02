@@ -1,0 +1,43 @@
+// Runs docs/decide.js with a minimal DOM. argv: docsDir, JSON {"search": "?a=..", "files": {"results/x.result.json": {...}}, "change": ["in-floor", "95"]}.
+// Prints {"text": all text the page wrote per section, "hidden": per section, "url": last history.replaceState URL, "inputs": {id: value}}.
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const [dir, cfgJson] = process.argv.slice(2);
+const cfg = JSON.parse(cfgJson);
+class El {
+  constructor(tag) { this.tag = tag; this.children = []; this._text = ""; this.className = ""; this.hidden = false; this.value = ""; this.listeners = {}; }
+  get lastChild() { return this.children[this.children.length - 1]; }
+  append(...c) { this.children.push(...c); }
+  addEventListener(t, f) { this.listeners[t] = f; }
+  set textContent(v) { this._text = String(v); this.children = []; }
+  get textContent() { return [this._text, ...this.children.map((c) => c.textContent)].filter(Boolean).join(" "); }
+}
+const els = {};
+let url = null;
+const document = { getElementById: (id) => (els[id] ||= new El(id)), createElement: (t) => new El(t), title: "" };
+const sandbox = {
+  document, console, URLSearchParams, Promise, setTimeout,
+  location: { search: cfg.search, pathname: "/decide.html" },
+  history: { replaceState: (_s, _t, u) => { url = u; } },
+  fetch: async (id) => (id in cfg.files ? { ok: true, json: async () => cfg.files[id] } : { ok: false, status: 404 }),
+};
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+for (const f of ["scoreboard.js", "decide-logic.js", "decide.js"]) vm.runInContext(readFileSync(dir + "/" + f, "utf8"), sandbox);
+const wait = () => new Promise((r) => setTimeout(r, 50));
+await wait();
+const ids = ["status", "subtitle", "warnings", "verdict", "identity", "speed", "needle", "quality"];
+const inputs = Object.fromEntries(["in-a", "in-b", "in-floor", "in-x"].map((i) => [i, document.getElementById(i).value]));
+if (cfg.change) {
+  const [id, v] = cfg.change;
+  const e = document.getElementById(id);
+  e.value = v;
+  e.listeners.change();
+  await wait();
+}
+console.log(JSON.stringify({
+  text: Object.fromEntries(ids.map((i) => [i, document.getElementById(i).textContent])),
+  hidden: Object.fromEntries(ids.map((i) => [i, document.getElementById(i).hidden])),
+  url, inputs,
+}));

@@ -1,0 +1,132 @@
+"use strict";
+// A/B decision page: draws what decide-logic.js computes. The URL is the whole state (?a=&b=&floor=&x=); everything from the files goes through textContent.
+(function () {
+  var D = window.StrataDecide;
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = String(text); if (cls) e.className = cls; return e; }
+  var isNum = function (v) { return typeof v === "number" && isFinite(v); };
+  var num = function (v, d) { return isNum(v) ? v.toLocaleString(undefined, { maximumFractionDigits: d === undefined ? 1 : d }) : "–"; };
+  var pct = function (f) { return isNum(f) ? (100 * f).toFixed(1) + "%" : "–"; };
+  var txt = function (v) { return v === null || v === undefined || v === "" ? "–" : String(v); };
+
+  var state = D.parseParams(location.search), docs = { a: null, b: null }, token = 0;
+
+  function writeUrl() {
+    try { history.replaceState(null, "", location.pathname + D.buildSearch(state)); } catch (e) { /* file:// */ }
+  }
+  function panel(id, title) { var p = $(id); p.textContent = ""; p.hidden = false; p.append(el("h2", title)); return p; }
+  function table(head, cls) {
+    var t = el("table", null, "compare " + (cls || "")), th = el("thead"), tr = el("tr");
+    head.forEach(function (h) { tr.append(el("th", h, "colhead")); });
+    th.append(tr); t.append(th); t.append(el("tbody"));
+    return t;
+  }
+  function addRow(t, cells, cls) {
+    var tr = el("tr");
+    cells.forEach(function (c, i) { tr.append(el(i === 0 ? "th" : "td", c, i === 0 ? "rowhead" : "")); });
+    if (cls) tr.className = cls;
+    t.lastChild.append(tr);
+    return tr;
+  }
+  function wrapScroll(t) { var s = el("div", null, "scroll"); s.append(t); return s; }
+  var cls = function (ok) { return ok ? "ok" : "failed"; };
+
+  function renderInputs() {
+    $("in-a").value = state.a; $("in-b").value = state.b; $("in-floor").value = state.floor; $("in-x").value = state.x;
+  }
+  function hideAll() { ["verdict", "identity", "speed", "needle", "quality"].forEach(function (id) { $(id).hidden = true; }); $("warnings").textContent = ""; }
+
+  function render(res) {
+    var w = $("warnings"); w.textContent = "";
+    if (res.warnings.length) { var ul = el("ul", null, "warnlist"); res.warnings.forEach(function (m) { ul.append(el("li", m)); }); w.append(ul); }
+
+    var v = panel("verdict", "Verdict for b");
+    v.append(el("p", res.pass ? "b passes: the decode floor is met, the needle found every code, and no quality row is worse." : "b does not pass.", "headline " + cls(res.pass)));
+    if (res.fails.length) { var f = el("ul", null, "warnlist"); res.fails.forEach(function (m) { f.append(el("li", m)); }); v.append(f); }
+    if (res.notes.length) { var n = el("ul"); res.notes.forEach(function (m) { n.append(el("li", m)); }); v.append(n); }
+    v.append(el("p", "Rule: b passes when its long decode median is at least the floor, the needle found every code, and no quality row is worse than a. A tie is reported as a tie, never as a win. Quality counts come from a small set of cases (20 to 30), so the sample is small: a tie there means the data cannot tell the two apart, not that they are equal.", "hint"));
+
+    var id = panel("identity", "The two results");
+    var t = table(["", "a (reference)", "b (candidate)"]);
+    [["Model", "model"], ["Quantization", "quant"], ["Engine", "engine"], ["Config id", "config_id"], ["Machine", "machine"], ["GPU", "gpus"], ["Speed source", "speed_source"]].forEach(function (r) {
+      addRow(t, [r[0], txt(res.identity.a[r[1]]), txt(res.identity.b[r[1]])]);
+    });
+    id.append(wrapScroll(t));
+
+    var sp = panel("speed", "Speed");
+    var st = table(["Size · measure", "a", "b", "b vs a", "Verdict"]);
+    res.speed.forEach(function (r) {
+      var d = r.key === "decode_tps" ? 1 : 0;
+      addRow(st, [r.size + " · " + r.label, num(r.a, d), num(r.b, d), r.pct === null ? "–" : (r.pct > 0 ? "+" : "") + num(r.pct, 1) + " %", r.verdict], r.verdict === "faster" ? "win" : r.verdict === "slower" ? "slow" : "");
+    });
+    sp.append(wrapScroll(st));
+    sp.append(el("p", "Decode floor: b's long decode median is " + num(res.floor.value, 1) + " tok/s against a floor of " + num(res.floor.floor, 1) + " tok/s: " + (res.floor.ok ? "ok" : "not met") + ".", "headline " + cls(res.floor.ok)));
+    sp.append(el("p", "Noise bands, the same as the dashboard: " + D.BAND.prompt + "% for prompt speed, " + D.BAND.decode + "% for decode and first token. A change inside the band is run-to-run noise. For first token, lower is faster.", "hint"));
+
+    var ne = panel("needle", "Needle");
+    var nt = table(["", "a", "b"]);
+    var rowOf = function (label, f) { addRow(nt, [label, f(res.needle.a), f(res.needle.b)]); };
+    rowOf("Codes found", function (s) { return s.skipped ? "skipped" + (s.reason ? " (" + s.reason + ")" : "") : s.found + " / " + s.codes; });
+    rowOf("Passes (found = codes)", function (s) { return s.skipped ? "no (skipped)" : s.pass ? "yes" : "no"; });
+    rowOf("Target tokens", function (s) { return s.skipped ? "–" : num(s.target_tokens, 0); });
+    rowOf("Wall time (ms, median)", function (s) { return s.skipped ? "–" : num(s.wall_ms, 0); });
+    ne.append(wrapScroll(nt));
+    if (res.needle.a.skipped || res.needle.b.skipped) ne.append(el("p", "The needle block was skipped on " + (res.needle.a.skipped && res.needle.b.skipped ? "both sides" : res.needle.a.skipped ? "a" : "b") + ".", "note"));
+
+    var q = panel("quality", "Quality (imported counts)");
+    var qr = res.quality;
+    if (qr.aSkipped || qr.bSkipped) {
+      q.append(el("p", "Quality not measured" + (qr.aSkipped && qr.bSkipped ? " on either side." : qr.aSkipped ? " on a." : " on b."), "note"));
+    } else {
+      var qt = table(["Instrument", "a right/n", "a rate (95% interval)", "b right/n", "b rate (95% interval)", "Verdict"]);
+      var span = function (r) { return r ? pct(r.rate) + " (" + pct(r.lo) + " to " + pct(r.hi) + ")" : "–"; };
+      qr.rows.forEach(function (r) {
+        addRow(qt, [r.label, r.aright + "/" + r.an, span(r.a), r.bright + "/" + r.bn, span(r.b), r.verdict + (r.beyondX ? " (drop of " + num(r.dropPoints, 1) + " points, beyond " + state.x + ")" : "")], r.verdict === "worse" ? "slow" : r.verdict === "better" ? "win" : "");
+      });
+      q.append(wrapScroll(qt));
+      [["a", qr.aFailed], ["b", qr.bFailed]].forEach(function (p) { q.append(el("p", "Failed cases on " + p[0] + " (opaque ids from the file): " + (p[1].length ? p[1].join(", ") : "none") + ".", "hint")); });
+    }
+    q.append(el("p", "With 20 to 30 cases the sample is small. The interval is a Wilson score interval at 95%. Tie: the intervals overlap. Better or worse: they do not. A worse row also shows when b is more than " + state.x + " points below a.", "hint"));
+  }
+
+  function status(msg) { $("status").textContent = msg || ""; }
+  function refresh() {
+    if (!docs.a || !docs.b) return;
+    var res = D.decide(docs.a, docs.b, { floor: state.floor, x: state.x });
+    render(res);
+    document.title = "A/B " + (docs.a.label || "a") + " vs " + (docs.b.label || "b") + " · strata-bench";
+  }
+  function fetchDoc(id) { return fetch(id, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
+  function load() {
+    var my = ++token;
+    docs = { a: null, b: null }; hideAll(); status("");
+    renderInputs();
+    if (state.errors.length) { $("subtitle").textContent = "A result id is not valid."; status(state.errors.join("; ") + ". An id looks like results/<name>.result.json."); return Promise.resolve(); }
+    if (!state.a || !state.b) { $("subtitle").textContent = "Pick a reference (a) and a candidate (b) result."; status("Give both a and b."); return Promise.resolve(); }
+    $("subtitle").textContent = "Loading the result files.";
+    return Promise.all([fetchDoc(state.a), fetchDoc(state.b)]).then(function (r) {
+      if (my !== token) return;
+      docs = { a: r[0], b: r[1] };
+      $("subtitle").textContent = "a is the reference, b is the candidate.";
+      refresh();
+    }).catch(function () {
+      if (my !== token) return;
+      $("subtitle").textContent = "A result file could not be loaded.";
+      status("One of the files may have been removed, or it is not a result of this site.");
+    });
+  }
+
+  // Every visible choice goes to the URL; a change of a or b loads again, a change of floor or x only redraws.
+  function onId(key, input) {
+    return function () { var p = D.parseParams("?" + key + "=" + encodeURIComponent(input.value.trim())); state.errors = p.errors; state[key] = p[key]; writeUrl(); load(); };
+  }
+  function onNum(key, input, dflt) {
+    return function () { var n = Number(input.value); state[key] = isFinite(n) && input.value !== "" && (key === "x" ? n >= 0 : n > 0) ? n : dflt; writeUrl(); refresh(); };
+  }
+  $("in-a").addEventListener("change", onId("a", $("in-a")));
+  $("in-b").addEventListener("change", onId("b", $("in-b")));
+  $("in-floor").addEventListener("change", onNum("floor", $("in-floor"), D.DEFAULT_FLOOR));
+  $("in-x").addEventListener("change", onNum("x", $("in-x"), D.DEFAULT_X));
+  writeUrl();
+  load();
+})();

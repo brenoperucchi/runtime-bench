@@ -225,3 +225,5 @@ table.reports th, table.reports td { padding: 7px 6px; }
 .stats .stat a b { color: var(--accent); }
 table.contributors { font-size: .9rem; }
 .lede-text { margin: 14px 0 10px; }
+table.compare tr.win td:last-child { color: var(--good); font-weight: 600; }
+table.compare tr.slow td:last-child { color: var(--bad); font-weight: 600; }

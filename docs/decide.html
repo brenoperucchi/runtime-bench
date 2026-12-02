@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A/B decision · strata-bench</title>
+<meta name="description" content="Two standard-v3 results side by side: speed, needle and quality checks, and one verdict on whether the candidate passes.">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>A/B decision</h1>
+    <p class="lede" id="subtitle">Pick a reference (a) and a candidate (b) result.</p>
+    <nav>
+      <a href="index.html">Dashboard</a>
+      <a href="decide.html">A/B decision</a>
+      <a href="https://github.com/brenoperucchi/strata-bench/blob/main/docs/PROTOCOL.md">Protocol</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="panel" id="controls">
+    <h2>Settings</h2>
+    <p class="hint">Everything here is in the address: copy the URL and the same screen opens.</p>
+    <label class="inline">Reference (a) <input type="text" id="in-a" size="48" spellcheck="false" placeholder="results/&lt;id&gt;.result.json"></label><br>
+    <label class="inline">Candidate (b) <input type="text" id="in-b" size="48" spellcheck="false" placeholder="results/&lt;id&gt;.result.json"></label><br>
+    <label class="inline">Decode floor on the long size, tok/s <input type="number" id="in-floor" min="1" step="any"></label>
+    <label class="inline">Allowed quality drop, percentage points <input type="number" id="in-x" min="0" step="any"></label>
+  </section>
+  <p class="note" id="status" role="status"></p>
+  <div id="warnings"></div>
+  <section class="panel" id="verdict" hidden></section>
+  <section class="panel" id="identity" hidden></section>
+  <section class="panel" id="speed" hidden></section>
+  <section class="panel" id="needle" hidden></section>
+  <section class="panel" id="quality" hidden></section>
+</main>
+<footer class="wrap">
+  <p>Everything on this page is read from result files in <code>results/</code> that passed the public validator.</p>
+</footer>
+<script src="scoreboard.js"></script>
+<script src="decide-logic.js"></script>
+<script src="decide.js"></script>
+</body>
+</html>
