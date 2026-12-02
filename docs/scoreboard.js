@@ -10,6 +10,7 @@
 
   var isNum = function (v) { return typeof v === "number" && isFinite(v); };
   var stat = function (d, size, field) { var s = ((d && d.sizes) || {})[size]; var f = s && s[field]; return f && isNum(f.median) ? f.median : null; };
+  var sourceOf = function (d) { return ((d && d.protocol) || {}).speed_source || "engine"; };
   var hostOf = function (d) { return ((d && d.runner) || {}).host_relation || ""; };
 
   // The measures a result can hold, in the order they are shown. Each: key, label, better ("high" | "low"), band (percent, or points when abs), get(d).
@@ -51,9 +52,12 @@
     if (!Array.isArray(docs) || docs.length < 2) return null;
     var sameHost = docs.every(function (d) { return hostOf(d) === hostOf(docs[0]); });
     var metrics = [], excluded = [];
+    // Results with different speed sources (engine timings, the token stream) are never counted against each other: every measure stays out.
+    var sameSource = docs.every(function (d) { return sourceOf(d) === sourceOf(docs[0]); });
     candidates(docs).forEach(function (m) {
       var values = docs.map(m.get), have = values.filter(function (v) { return v !== null; }).length;
       if (have === 0) return;                                        // nobody measured it: not worth a mention
+      if (!sameSource) { excluded.push(m.label + " (different speed sources)"); return; }
       if (have < docs.length) { excluded.push(m.label); return; }    // a missing value is never a zero: the measure stays out of the count
       if (m.network && !sameHost) { excluded.push(m.label + " (the client ran in different places)"); return; }
       var best = m.better === "high" ? Math.max.apply(null, values) : Math.min.apply(null, values);
@@ -65,7 +69,7 @@
       metrics.forEach(function (m) { if (m.tie) ties++; else if (m.front[i]) wins++; sum += support(m, m.values[i], m.best); });
       return { wins: wins, ties: ties, total: metrics.length, support: metrics.length ? sum / metrics.length : null };
     });
-    return { metrics: metrics, excluded: excluded, results: results, headline: headline(results, metrics.length) };
+    return { metrics: metrics, excluded: excluded, sameSource: sameSource, results: results, headline: headline(results, metrics.length) };
   }
 
   function headline(results, total) {

@@ -134,7 +134,8 @@
     box.hidden = false;
     var names = docs.map(function (d) { return d.label || "result"; }), h = res.headline;
     box.append(el("h2", "Who won more measures?"));
-    var say = h.kind === "none" ? "No measure was taken in every selected result, so there is nothing to count."
+    var say = res.sameSource === false ? "The selected results use different speed sources (engine timings and the token stream), so nothing is counted between them: the numbers are different measurements."
+      : h.kind === "none" ? "No measure was taken in every selected result, so there is nothing to count."
       : h.kind === "all-ties" ? "No result is clearly in front: all " + h.total + " measures are within the noise band."
       : h.kind === "leader" ? names[h.leaders[0]] + " is in front on " + h.wins + " of " + h.total + " measures." + (h.ties ? " " + h.ties + " more " + (h.ties === 1 ? "is a tie" : "are ties") + " within the noise band." : "")
       : "No single leader: " + h.leaders.map(function (i) { return names[i]; }).join(" and ") + " are each in front on " + h.wins + " of " + h.total + " measures.";

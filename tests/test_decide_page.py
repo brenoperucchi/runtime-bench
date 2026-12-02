@@ -34,7 +34,7 @@ def result(decode=120.0, found=9, mfc=(104, 120), gold=(9, 10), source="engine",
         "protocol": {"id": "standard-v3", "suite": "decide", "skipped": [], "speed_source": source},
         "sizes": {s: {"prompt_tps": stat(1000.0), "decode_tps": stat(decode), "ttft_ms": stat(200.0)} for s in ("chat", "medium", "long")},
         "needle": {"seeds": 3, "codes": 9, "found": found, "target_tokens": 100000, "prompt_tokens": stat(99000), "ttft_ms": stat(5000), "wall_ms": stat(7000)},
-        "quality": {"n": gold[1] + mfc[1], "n_cases": 20, "right": gold[0] + mfc[0],
+        "quality": {"cases_sha256": "c" * 64, "n": gold[1] + mfc[1], "n_cases": 20, "right": gold[0] + mfc[0],
                     "instruments": {"goldset": {"n": gold[1], "right": gold[0], "cases": 10, "unit": "case"}, "mfc": {"n": mfc[1], "right": mfc[0], "cases": 10, "unit": "question"}}, "failed": ["q001", "q002"]},
     }
     return d
@@ -162,7 +162,7 @@ class DecideLogic(unittest.TestCase):
             self.assertFalse(call("D.validId(i)", i=bad), bad)
         p = call("D.parseParams(s)", s=f"?a={good}&b=../x.result.json")
         self.assertEqual(p["a"], good)
-        self.assertEqual(p["b"], "")
+        self.assertEqual(p["b"], "../x.result.json")                        # kept as typed, with the error beside it
         self.assertEqual(len(p["errors"]), 1)
 
     def test_url_params_parsed_and_written_back(self):
@@ -175,15 +175,107 @@ class DecideLogic(unittest.TestCase):
         self.assertEqual(call("D.parseParams(s).x", s="?x=0"), 0)
         url = call("D.buildSearch(p)", p=p)
         self.assertEqual(url, "?a=results/a.result.json&b=results/b.result.json&floor=80&x=2.5")
+        self.assertEqual(call("D.buildSearch(D.parseParams(s))", s="?a=results/a.result.json&theme=dark"), "?a=results/a.result.json&floor=100&x=5&theme=dark")
+        self.assertEqual(call("D.parseParams(s).theme", s="?theme=purple"), "")
+        bad = call("D.buildSearch(D.parseParams(s))", s="?a=bad")
+        self.assertEqual(bad, "?a=bad&floor=100&x=5")                          # an invalid id stays in the address
         self.assertEqual(call("D.parseParams(u)", u=url), p)                  # round trip
+
+    # ---- round 1 fixes ----
+    def with_cases(self, d, sha=None, units=None, drop=None):
+        d = copy.deepcopy(d)
+        if sha:
+            d["quality"]["cases_sha256"] = sha
+        for k, u in (units or {}).items():
+            d["quality"]["instruments"][k]["unit"] = u
+        if drop:
+            d["quality"]["instruments"].pop(drop)
+        return d
+
+    def test_quality_with_a_different_case_set_is_inconclusive_not_a_tie(self):
+        a, b = self.with_cases(result(), sha="a" * 64), self.with_cases(result(), sha="b" * 64)
+        r = self.decide(a, b)
+        self.assertEqual(r["quality"]["rows"], [])
+        self.assertTrue(any("hash differs" in m for m in r["quality"]["incompatible"]))
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["verdict"], "inconclusive")
+        self.assertEqual(r["fails"], [])                                           # not a fail: nothing was measured to be worse
+        self.assertTrue(any("inconclusive" in m for m in r["inconclusive"]))
+
+    def test_quality_with_a_different_unit_is_inconclusive(self):
+        r = self.decide(result(), self.with_cases(result(), units={"goldset": "question"}))
+        self.assertEqual(r["quality"]["rows"], [])
+        self.assertTrue(any("unit of instrument goldset differs" in m for m in r["quality"]["incompatible"]))
+        self.assertEqual(r["verdict"], "inconclusive")
+
+    def test_an_instrument_on_one_side_only_is_inconclusive(self):
+        r = self.decide(result(), self.with_cases(result(), drop="mfc"))
+        self.assertTrue(any("mfc is missing on b" in m for m in r["quality"]["incompatible"]))
+        self.assertFalse(r["pass"])
+        r = self.decide(self.with_cases(result(), drop="mfc"), result())
+        self.assertTrue(any("mfc is missing on a" in m for m in r["quality"]["incompatible"]))
+        self.assertEqual(r["quality"]["rows"], [])
+
+    def test_equivalent_quality_pairs_keep_their_rows_and_still_tie(self):
+        r = self.decide(result(gold=(9, 10)), result(gold=(8, 10)))
+        self.assertEqual(r["quality"]["incompatible"], [])
+        self.assertEqual({x["label"]: x["verdict"] for x in r["quality"]["rows"]}["goldset"], "tie")
+        self.assertEqual((r["verdict"], r["inconclusive"]), ("pass", []))
+
+    def test_mixed_speed_sources_show_values_without_deltas_and_the_verdict_is_inconclusive(self):
+        r = self.decide(result(source="engine"), result(source="stream", decode=300.0))
+        row = self.speed(r, "long", "decode_tps")
+        self.assertEqual((row["a"], row["b"], row["pct"], row["verdict"]), (120.0, 300.0, None, "not comparable"))
+        self.assertTrue(all(x["pct"] is None and x["verdict"] == "not comparable" for x in r["speed"]))
+        self.assertTrue(r["floor"]["ok"])                                          # the floor still reads b's own absolute value
+        self.assertEqual(r["verdict"], "inconclusive")
+        self.assertFalse(r["pass"])
+        self.assertTrue(any("speed sources differ" in m for m in r["inconclusive"]))
+        self.assertTrue(r["speedMixed"])
+
+    def test_same_speed_source_keeps_the_deltas(self):
+        for src in ("engine", "stream"):
+            r = self.decide(result(source=src), result(source=src, decode=120.0 * 1.2))
+            self.assertEqual(self.speed(r, "long", "decode_tps")["verdict"], "faster")
+            self.assertTrue(r["pass"] and not r["speedMixed"])
+        legacy = result()
+        legacy["protocol"].pop("speed_source")                                      # v1/v2 style: no field means engine
+        self.assertEqual(self.speed(self.decide(legacy, result(decode=120.0 * 1.2)), "long", "decode_tps")["verdict"], "faster")
+
+    def test_warnings_for_a_result_that_is_not_v3_or_not_usable(self):
+        v2 = result()
+        v2["protocol"]["id"] = "standard-v2"
+        r = self.decide(v2, result())
+        self.assertTrue(any("Result a is not a standard-v3 result" in w for w in r["warnings"]))
+        failed = result()
+        failed["validity"] = {"status": "failed"}
+        r = self.decide(result(), failed)
+        self.assertTrue(any("Result b has validity status failed" in w for w in r["warnings"]))
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["verdict"], "inconclusive")
+        warn = result()
+        warn["validity"] = {"status": "warnings"}
+        r = self.decide(result(), warn)
+        self.assertTrue(r["pass"])
+        self.assertFalse(any("validity status" in w for w in r["warnings"]))
+        failed_a = result()
+        failed_a["validity"] = {"status": "incomplete"}
+        r = self.decide(failed_a, result())
+        self.assertTrue(any("Result a has validity status incomplete" in w for w in r["warnings"]))
+        self.assertTrue(r["pass"])                                                   # only b's status blocks a pass
+
+    def test_a_fail_stays_a_fail_when_the_result_is_also_inconclusive(self):
+        r = self.decide(result(source="engine"), result(source="stream", decode=50.0))
+        self.assertEqual(r["verdict"], "fail")
+        self.assertTrue(r["fails"] and r["inconclusive"])
 
 
 @unittest.skipUnless(NODE, "node is not installed")
 class RenderedDecidePage(unittest.TestCase):
     A, B = "results/a.result.json", "results/b.result.json"
 
-    def render(self, a, b, search=None, change=None):
-        cfg = {"search": search if search is not None else f"?a={self.A}&b={self.B}", "files": {self.A: a, self.B: b}}
+    def render(self, a, b, search=None, change=None, dark=False, toggle=False):
+        cfg = {"search": search if search is not None else f"?a={self.A}&b={self.B}", "files": {self.A: a, self.B: b}, "dark": dark, "toggle": toggle}
         if change:
             cfg["change"] = change
         r = subprocess.run([NODE, str(ROOT / "tests" / "js" / "render_decide.mjs"), str(ROOT / "docs"), json.dumps(cfg)], capture_output=True, text=True, timeout=30)
@@ -228,6 +320,56 @@ class RenderedDecidePage(unittest.TestCase):
         self.assertIn("<img", out["text"]["identity"])                      # kept as plain text: the page only uses textContent
         src = (ROOT / "docs" / "decide.js").read_text()
         self.assertNotIn("innerHTML", src)
+
+    def test_an_invalid_id_stays_in_the_address_after_editing_and_reopens_the_same_screen(self):
+        out = self.render(result(), result(), search=f"?a={self.A}&b={self.B}", change=["in-a", "bad"])
+        self.assertIn("a=bad", out["url"])
+        self.assertIn("not a valid result id", out["text"]["status"])
+        self.assertTrue(out["hidden"]["verdict"])
+        self.assertEqual(out["inputs"]["in-a"], self.A)                              # before the change
+        reopened = self.render(result(), result(), search=out["url"].split("decide.html")[1])
+        self.assertEqual(reopened["text"]["status"], out["text"]["status"])
+        self.assertEqual(reopened["url"], out["url"])
+        self.assertEqual(reopened["inputs"]["in-a"], "bad")
+        # fixing a does not forget a b that is still invalid
+        both = self.render(result(), result(), search=f"?a=bad&b=worse", change=["in-a", self.A])
+        self.assertIn("b is not a valid result id", both["text"]["status"])
+        self.assertNotIn("a is not a valid", both["text"]["status"])
+
+    def test_the_theme_lives_in_the_url_and_the_same_url_renders_the_same(self):
+        out = self.render(result(), result(), search=f"?a={self.A}&b={self.B}&theme=dark")
+        self.assertEqual(out["theme"], "dark")
+        self.assertIn("theme=dark", out["url"])
+        self.assertEqual(self.render(result(), result(), search=f"?a={self.A}&b={self.B}&theme=light", dark=True)["theme"], "light")   # the URL beats the system
+        self.assertEqual(self.render(result(), result(), dark=True)["theme"], "dark")                     # no theme in the URL: follow the system
+        self.assertEqual(self.render(result(), result(), dark=False)["theme"], "light")
+        self.assertNotIn("theme=", self.render(result(), result(), dark=True)["url"])
+        out = self.render(result(), result(), dark=False, toggle=True)                                 # the toggle writes the choice to the address
+        self.assertEqual(out["theme"], "dark")
+        self.assertTrue(out["url"].endswith("&theme=dark"), out["url"])
+        self.assertEqual(out["toggleLabel"], "Light mode")
+        html = (ROOT / "docs" / "decide.html").read_text()
+        self.assertNotIn("theme.js", html)                                                          # the shared selector would make one URL render two ways
+
+    def test_the_page_shows_an_inconclusive_verdict_and_its_reasons(self):
+        a, b = result(), result()
+        a["quality"]["cases_sha256"], b["quality"]["cases_sha256"] = "a" * 64, "b" * 64
+        out = self.render(a, b)
+        self.assertIn("inconclusive", out["text"]["verdict"])
+        self.assertNotIn("b passes:", out["text"]["verdict"])
+        self.assertIn("hash differs", out["text"]["quality"])
+        self.assertNotIn("Mean of instruments", out["text"]["quality"])
+        out = self.render(result(source="engine"), result(source="stream"))
+        self.assertIn("inconclusive", out["text"]["verdict"])
+        self.assertIn("not comparable", out["text"]["speed"])
+        self.assertIn("speed sources differ", out["text"]["speed"])
+
+    def test_the_x_label_says_it_is_a_flag(self):
+        html = (ROOT / "docs" / "decide.html").read_text()
+        self.assertIn("Flag quality drops beyond (points)", html)
+        self.assertNotIn("Allowed quality drop", html)
+        out = self.render(result(gold=(10, 10), mfc=(115, 120)), result(gold=(3, 10), mfc=(60, 120)))
+        self.assertIn("x is a flag, not a fail condition", out["text"]["quality"])
 
 
 if __name__ == "__main__":

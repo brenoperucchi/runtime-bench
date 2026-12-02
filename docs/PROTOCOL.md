@@ -174,120 +174,18 @@ The runner does not run quality cases. A separate tool, llm-bench, runs them and
 - **What `failed` means.** It lists CASES (opaque ids `q001` to `q020`, pattern `q` plus 3 or 4 digits), not units. A case is listed when any of its scoring units was wrong, once, so one case with two wrong questions adds one id and two to the wrong units (`n` 4, `right` 2, `failed` `["q002"]` is valid). Hence `failed` has at most `n - right` ids and at most `n_cases` ids, no repeats, and it is empty exactly when `right` equals `n`: `right` below `n` with an empty list is refused, and so is `right` equal to `n` with a non-empty one.
 - **Not copied:** the file's model, server, date and schema fields, and any other key. No prompt, no answer and no free text is ever read into the result.
 - **Checked on import:** the schema string; each instrument's `unit` is `case` or `question`, its `cases` is an integer of at least 1, `n` equals `cases` for `case` and is at least `cases` for `question`, and `right` is not above `n`; the instruments add up to `n`, `right` and `n_cases`; `right` is not above `n`; the `failed` rules above; and the file's model family and quantization are the speed run's. A file that fails any of these is refused with a clear error.
-- **Skipped, not failed:** a server context under 16,384 tokens cannot hold the conversation, so the block is recorded in `protocol.skipped` with the reason `context_too_small` and no `agent` data. If nothing else was asked for, the run refuses (exit 2). The closed pairs are `agent` with `context_too_small` and `clients` with `no_parallel_slots`; the validator accepts no other block or reason.
-- **Failures:** the same kinds as everywhere, with `failure.where` such as `agent run 2 turn 3`.
-- `protocol.blocks` lists `agent` when it was asked for, and `protocol.agent` repeats the fixed settings (5 turns, 3 sessions, 1 warm-up, 256 tokens, cache on, `tool_choice` none); the validator rejects any other values.
-
-### The chat block (every suite)
-
-The fixed one-sentence prompt `short.txt`, streamed, with the answer capped at 100 tokens: 1 warm-up and 9 measured requests, each with its own first line (`[strata-bench chat run <i>]`) and `cache_prompt` false. It reports the first-token time and the decode speed of a short answer. Results go to `sizes.chat` (prompt and decode speed, prompt time, `ttft_ms`) and `runs[]` with `size: chat`. `protocol.chat` repeats the fixed settings and the validator rejects any other values.
-
-### The clients block (`full` suite)
-
-Several clients at once, as when a team or a few agents share one server. For N = 2, 4 and 8, N clients each send the public `medium.txt` (own first line `[strata-bench clients <N> <warmup|run> <round> <client>]`, `cache_prompt` false, streamed, at most 128 tokens). All N start together on a barrier. Each N gets 1 warm-up round and 2 measured rounds.
-
-- **Per N** (`clients[]`): `requests` (measured requests sent), `errors`, `total_tps` (tokens all clients generated divided by the time from the common start to the last finish, median over the measured rounds; the common start is taken just before the barrier releases the clients, the end is the moment the last client's answer (or refusal) was complete, as each client records it, and a round in which nothing was generated counts as 0), and the p50 and p95 (nearest rank, over all measured requests of that N) of the first-token time and of the whole request's latency.
-- **A refusal with 429 is counted, not failed:** a client the server turns away with HTTP 429 (too many requests) adds to `errors`, its `runs[]` entry carries `error_status` and no timings, and the result gets a warning, because that round served fewer than N clients. A 429 during a warm-up round also gives a warning, but it does not count in `errors` or `requests`, which are measured-round counters. Any other failure of a request is a failure of the server: a closed connection, a stream that ends early, a timeout, degenerate output, any 5xx, and in particular 503, which Strata answers while its engine restarts or after it died. The run stops with status `failed` and `failure.where` such as `clients 4 round 2` or `clients 4 warmup 1`. When several clients fail in one round the failure recorded is the first of crash, oom, garbage, hang, server_error, whatever order they finished in. A 4xx other than 429 is the client's own mistake and leaves the result `incomplete`.
-- **Every request turned away** for an N leaves that row's numbers empty (null) and adds a warning.
-- **Skipped, not failed:** a server that reports `total_slots` under 2 in `/props` cannot serve clients at once, so the block is recorded in `protocol.skipped` with `no_parallel_slots`. A server that does not report slots is run anyway. More clients than slots simply queue, which is part of what the block measures.
-- `protocol.clients` repeats the fixed settings (counts `2,4,8`, 2 rounds, 1 warm-up round, 128 tokens) and the validator rejects any other values.
-
-### Suites (`--suite`)
-
-`--protocol standard-v2` with no `--suite` runs the `standard` suite. A suite is its own fixed list of blocks, and nobody picks sizes: the run takes no list of them.
-
-| Suite | Runs | Blocks listed |
-|---|---|---|
-| `quick` | chat, medium, long | `first-token`, `chat` |
-| `standard` | chat, medium, long, xlong, agent | `first-token`, `chat`, `agent` |
-| `full` | standard plus clients and gprobe | `first-token`, `chat`, `agent`, `clients` |
-
-### Profiles: the sizes of a result
-
-Results are only comparable when everybody measured the same things, so nobody picks sizes. A result has exactly the `sizes` of its profile, and the validator (Python, the upload page and the Worker alike) rejects anything else:
-
-| Profile | `sizes` of the result |
-|---|---|
-| `standard-v1` | `probe`, `medium`, `long`, `xlong` |
-| `standard-v2` `quick` | `chat`, `medium`, `long` |
-| `standard-v2` `standard` | `chat`, `medium`, `long`, `xlong` (and the `agent` block) |
-| `standard-v2` `full` | `chat`, `medium`, `long`, `xlong`, `gprobe150`, `gprobe300`, `gprobe450` (and the `agent` and `clients` blocks) |
-
-A `failed` result is a health entry and may stop anywhere. Fifteen results were measured before this rule, with sizes picked under the plans of the time (twelve were already published, and three came from a window that ran the afternoon the rule was decided), and a closed list in `strata_bench/validate.py` (`LEGACY`, by the sha256 of each file) keeps them: they are marked legacy on the dashboard, and the list does not grow.
-
-A block the server cannot run is skipped with its closed reason and still listed in `protocol.blocks`; the suite keeps its name. The validator ties each suite name to exactly its list of blocks. Before anything is measured the run prints how many requests it will send, because how long that takes depends on the machine (the `standard` suite can take 30 to 60 minutes on a slow GPU). Ctrl+C keeps what was measured as an `incomplete` result.
-
-### What the validator asks of a v2 result
-
-- **Numbers are numbers.** Every measured value (timings, token counts, summaries, first-token and clients numbers, `http_status`) must be a finite number or null; a string or a boolean there is refused, so no text can ride in a metric.
-- **A block listed in `protocol.blocks` must bring its content** unless it was skipped or the result is `failed`, and the content is checked request by request, not by count: `first-token` needs a `ttft_ms` summary with a numeric median for every text size that has one, and streamed runs of that size; `chat` needs `sizes.chat` and its measured runs numbered 1 to 9, each once and each streamed; `agent` needs sessions 1 to 3 with their four fields, and one measured run for every (session, turn) pair, each once and each streamed; `clients` needs the rows for 2, 4 and 8 clients with every field, and for each N one measured run for every (round, client), each once, either streamed or a 429 refusal without a stream, with the row's `errors` equal to the refusals counted. A result cannot claim a block it did not measure, or measure one request twice and call it two.
-- **A skip is checked against the result:** `agent` skipped with `context_too_small` needs a numeric top-level `n_ctx` under 16,384.
-- **The server's own words stay out.** `finish_reason` is recorded as `stop`, `length`, `tool_calls`, `content_filter` or `function_call`, and anything else as `other`; the validator accepts only those (or null), and likewise only `ok` or `garbage` for `output_check`, `warmup` or `run` for `kind`, and the known size and block names for `size`. The text of an error event is never kept. A string or key with an unpaired UTF-16 surrogate is refused (it cannot be written as UTF-8, and the two validators would read it differently), and NaN and Infinity are not JSON and are refused everywhere results are read.
-- **Python and JavaScript agree.** Both validators read the same `docs/schema.json`, look only at a result's own keys (not names every object inherits), list problems in one fixed key order, match patterns as ASCII, scan the same text for paths and secrets, never echo an unusual value in a message (a short plain value is shown, anything else is not), and are tested against each other on hundreds of edited results.
-
-### Notes on measuring
-
-- **The stream reader** follows SSE framing: a blank line ends an event and an event may span several `data:` lines. A connection that ends inside an event, or after only keep-alive comments, counts as a crash unless the stream already finished with its closing `timings` (Strata sends a keep-alive for every line of prompt processing, so a server that dies while reading the prompt looks like this). An event that is complete but not JSON, or a 200 answer whose content type is not `text/event-stream` and that carried no event, leaves the result `incomplete`.
-- **`cache_prompt`** is sent as documented, but a server may ignore it (Strata does). What keeps a request from reading another's cache is its own first line (`[strata-bench ...]`), which differs per request, per session and per client.
-- **`reread_tokens` and `hit_pct`** compare each turn with the tokens the server had already seen. If the server's chat template renders an old answer differently from how it generated it (for example without an empty thinking block), that difference is counted as read again even when the cache worked. Compare it with the previous turn's `predicted_n` before blaming the cache.
-- **Percentiles** are nearest rank over all measured requests of that N: with N = 2 and 2 rounds there are 4 samples, so p95 is the largest.
-
-### What the scout's review added to the gate
-
-- **Leaks are judged on the decoded text.** The path, address and token patterns run over every string and every key of the result, decoded and in one fixed order (not over its JSON spelling, where a newline or a NUL in front of a token hid it). A string with an unpaired surrogate is refused first.
-- **Credentials and addresses stay out of the recorded configuration.** The runner replaces the value of any flag whose name says it carries a credential (`api-key`, `token`, `secret`, `passw`, `credential`, `bearer`, `auth`) with `<redacted>`, and of any flag whose name says it carries an address (`host`, `url`, `uri`, `endpoint`, `proxy`, `bind`, `address`) with `<host>`, in both `--flag value` and `--flag=value` forms. The gate refuses a result whose arguments still carry one.
-- **Numbers stay in range.** Any number JavaScript cannot read exactly or at all (an integer of 400 digits, `1e400`) is refused, and so is a request that names itself with one.
-- **A finished request is complete.** For every block, a measured request needs its first-token time, total time, the engine's timings (`prompt_n`, `prompt_ms`, `prompt_per_second`, `predicted_n`, `predicted_per_second`), its token counts and both hashes; the size summaries (`prompt_tps`, `decode_tps`, `prompt_ms`, `ttft_ms`), the agent's per-turn summaries and the clients' rows carry their numbers too, and a clients row with no answered request has null metrics.
-- **A result agrees with itself about health.** A degenerate answer needs a `failed` result, a refused request needs `warnings` (or `failed`), status `ok` carries no warnings, status `warnings` carries at least one, and an error text only belongs to a `failed` result.
-- **Nesting is bounded.** More than 20 levels is refused before anything walks the result, in both validators, without recursion.
-
-### Declared text is limited, and the gate is a filter
-
-Fields the person who ran the benchmark fills in (the label, names of hardware, model and build, notes in warnings) are limited text: any string or key is at most 200 characters, and the filters described above refuse paths, private addresses, private hostnames (a name ending in `.internal`, `.local`, `.lan`, `.corp`, `.home`, `.intranet`, `.localdomain` or `.private`), tokens with a known prefix, credentials in the recorded arguments and unpaired surrogates. These are filters, not a proof: they cannot tell a harmless sentence from one that hides a secret in plain words. **Read a result file before you share it**, and keep free text out of it.
-
-## standard-v3
-
-`standard-v3` is additive to `standard-v2`. A result is written in schema `strata-bench/v3`, keeps every field of v2 (including `runner.host_relation`, the suite and its blocks, and the closed skip reasons), and the validator accepts all three schemas. A v1 or v2 result must not carry the new fields. Run it with `--protocol standard-v3 --suite decide`; `decide` is the only suite of this protocol.
-
-### The decide suite
-
-| Suite | Runs | Blocks listed |
-|---|---|---|
-| `decide` | chat, medium, long, needle | `first-token`, `chat`, `needle`, `quality` |
-
-The sizes measured are `chat`, `medium` and `long`, with the same prompts and the same streamed calls as the v2 `quick` suite (thinking off, first-token time, the same hashes). `needle` is a block, not a size, and `quality` is imported, not run. `sizes` holds exactly `chat`, `medium` and `long`.
-
-### The needle block
-
-A test of whether the server finds what it was told at a long context, and how long that takes.
-
-- **Three seeds, one request each.** For each seed the runner builds a haystack from the public prompts: `medium.txt`, `long.txt` and `xlong.txt`, each without its first paragraph (the task it asks for), joined and repeated as often as needed, and cut at a line break. The prompt hashes are in `protocol.prompt_sha256` as for the other prompts.
-- **Three codes per seed.** Each code is `VAULT-` and five digits, derived from the SHA-256 of the seed and the depth, written on a line of its own as `Vault access code N of 3: VAULT-xxxxx` and placed at 10, 50 and 90 percent of the haystack. The question asks for the three codes, in order, separated by spaces.
-- **Size.** The target is the smaller of 200,000 tokens and 90% of the server context. The runner first sends one small calibration request to measure characters per token from the server's own `usage.prompt_tokens` (3.5 when the server gives no count), then sizes the haystack to the target. The real prompt tokens are recorded, and a prompt more than 10% off the target adds a warning.
-- **Request.** Streamed, thinking off, temperature 0, at most 32 tokens, `cache_prompt` false, and a first line of its own (`[strata-bench needle run <seed>]`).
-- **Found.** A code counts as found when its text appears in the answer. The answer is never stored, only its hash.
-- **Per request** (`runs[]` with `size: needle`): `needle` with `seed`, `codes` (3), `found` and `target_tokens`, plus the usual tokens, first-token time and wall time. **Top level** `needle`: `seeds` (3), `codes` (9), `found`, `target_tokens`, and the median, minimum and maximum over the seeds of `prompt_tokens`, `ttft_ms` and `wall_ms`.
-- **Skipped, not failed:** a server context under 32,768 tokens skips the block with the reason `context_too_small` and no `needle` data.
-- `protocol.needle` repeats the fixed settings and the validator rejects any other values.
-
-### Where the speed comes from: `speed_source`
-
-`protocol.speed_source` is `engine` or `stream`, for the whole run, and every request repeats it in `runs[].speed_source`.
-
-- `engine`: the server sent `timings` and the speeds are its own, as in v2.
-- `stream`: the server sent no `timings` (Basalt is one). The runner then derives the speeds from the stream: decode speed is `usage.completion_tokens` divided by the time between the first and the last piece of text, and prompt speed is `usage.prompt_tokens` divided by the time to the first token. These go in `runs[].stream.decode_tps` and `runs[].stream.prompt_tps`, there are no `timings`, and the size summaries are built from them. A stream without `usage` is not measured, because counting pieces is not counting tokens. The tokens the server reused from its cache are unknown in this mode.
-- **A run is one or the other.** The first request decides. A server that sends timings for some requests and not for others stops the run.
-- **Why stream numbers are not comparable with engine ones.** Prompt speed taken from the time to the first token includes the network, the queue and the first sampling step, not only prompt processing, so it reads lower than the engine's figure for the same work. Decode speed from the stream depends on how the server groups tokens into pieces and on the network, and it leaves out the first token. The two kinds of number answer slightly different questions. The validator accepts both, the result carries a warning, and the dashboard marks stream results with a `stream` badge. Compare a stream result only with other stream results.
-
-### The quality block (imported)
-
-The runner does not run quality cases. A separate tool, llm-bench, runs them and writes a file with the schema `quality-mini/v1`; `--quality-result PATH` imports it. The result gets only counts and opaque ids:
-
-- **Copied:** `cases_sha256` (the hash of the case set), `n` and `right`, `instruments` (a name with its own `n` and `right`, for example `goldset` and `mfc`), `failed` (case ids of the form `q003`, nothing else) and `runner` (name, version and commit of llm-bench).
-- **Not copied:** the file's model, server, date and schema fields, and any other key. No prompt, no answer and no free text is ever read into the result.
-- **Checked on import:** the schema string; the instruments' `n` and `right` add up to `n` and `right`; `right` is not above `n`; the number of failed ids is `n` minus `right`; and the file's model family and quantization are the speed run's. A file that fails any of these is refused with a clear error.
-- **Skipped, not failed:** without a file, the block is recorded in `protocol.skipped` with the reason `quality_result_missing`.
+- **Skipped, not failed:** with no `--quality-result` path given, the block is recorded in `protocol.skipped` with the reason `quality_result_missing`. A path that points to a missing file is refused before anything is measured, like any other file error.
 - `protocol.quality` repeats the fixed settings llm-bench declares (temperature 0, reasoning off, automatic scoring) and the validator rejects any other values. The score is a count of units answered right, never a judgment by a model.
+
+### The A/B decision page (`decide.html`)
+
+The page puts two v3 results side by side (a is the reference, b the candidate) and gives one verdict for b, with three outcomes.
+
+- **Pass:** b's long decode median is at least the floor (`floor`, default 100 tok/s), the needle found every code, and no quality row is worse than a. A tie is reported as a tie, never as a win.
+- **Fail:** a check was measured and not met.
+- **Inconclusive, never a pass:** the speed sources differ (the speeds are then shown as measured, with no change and no faster or slower verdict, and the floor is read on b's own value); the quality counts do not measure the same thing (different `cases_sha256`, an instrument on one side only, or a different `unit`: no tie, better or worse row is computed); or b's validity status is not `ok` or `warnings`.
+- **`x` is a flag, not a fail condition.** A worse quality row is flagged when b is more than `x` percentage points below a (default 5). The flag adds a note; it never turns a pass into a fail or a fail into a pass.
+- The address holds the whole state (`a`, `b`, `floor`, `x`, `theme`); an id that is not valid stays in the address and shows its error.
 
 ### What the validator asks of a v3 result
 

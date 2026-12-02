@@ -139,12 +139,14 @@ def needle_ok(doc: dict, runs: list, streamed) -> bool:
 
     def mine(r):
         n = r.get("needle")
-        return (isinstance(n, dict) and tnum(n.get("seed")) and n["seed"] == r.get("index") and tnum(n.get("codes")) and n["codes"] == codes
-                and tnum(n.get("found")) and 0 <= n["found"] <= n["codes"] and tnum(n.get("target_tokens")) and r.get("kind") == "run")
-    return (isinstance(needle, dict) and tnum(needle.get("seeds")) and needle["seeds"] == seeds and tnum(needle.get("codes")) and needle["codes"] == seeds * codes
-            and tnum(needle.get("found")) and 0 <= needle["found"] <= needle["codes"] and tnum(needle.get("target_tokens"))
+        return (isinstance(n, dict) and tnum(n.get("seed")) and n["seed"] == r.get("index") and safe_int(n.get("codes")) and n["codes"] == codes
+                and safe_int(n.get("found")) and 0 <= n["found"] <= n["codes"] and tnum(n.get("target_tokens")) and n["target_tokens"] == needle.get("target_tokens")
+                and r.get("kind") == "run")
+    return (isinstance(needle, dict) and safe_int(needle.get("seeds")) and needle["seeds"] == seeds and safe_int(needle.get("codes")) and needle["codes"] == seeds * codes
+            and safe_int(needle.get("found")) and 0 <= needle["found"] <= needle["codes"] and tnum(needle.get("target_tokens"))
             and all(isinstance(needle.get(k), dict) and tnum(needle[k].get("median")) for k in ("prompt_tokens", "ttft_ms", "wall_ms"))
-            and exactly([ident(r.get("index")) for r in pool], {(i,) for i in range(1, seeds + 1)}) and all(mine(r) and streamed(r) for r in pool))
+            and exactly([ident(r.get("index")) for r in pool], {(i,) for i in range(1, seeds + 1)}) and all(mine(r) and streamed(r) for r in pool)
+            and needle["found"] == sum(r["needle"]["found"] for r in pool))
 
 
 def quality_ok(quality) -> bool:
@@ -165,8 +167,8 @@ def quality_ok(quality) -> bool:
             return False
     vals = list(ins.values())
     return (sum(v["n"] for v in vals) == n and sum(v["right"] for v in vals) == right and sum(v["cases"] for v in vals) == n_cases
-            and len(failed) <= n_cases and len(failed) <= n - right and len(set(failed)) == len(failed)
-            and all(isinstance(f, str) and QUALITY_ID.fullmatch(f) for f in failed) and (len(failed) == 0) == (right == n))
+            and all(isinstance(f, str) and QUALITY_ID.fullmatch(f) for f in failed)
+            and len(failed) <= n_cases and len(failed) <= n - right and len(set(failed)) == len(failed) and (len(failed) == 0) == (right == n))
 
 
 def version_problems(doc: dict, proto: dict) -> list:

@@ -373,11 +373,12 @@ class QualityImport(V3Base):
         self.assertNotIn("quality", d)
         self.assertNotIn("quality", d["protocol"])
 
-    def test_a_path_that_does_not_exist_skips_the_block_with_a_warning(self):
-        self.assertEqual(self.v3(quality_path=self.tmp / "nope.json"), 0)
-        d = self.doc()
-        self.assertIn({"block": "quality", "reason": "quality_result_missing"}, d["protocol"]["skipped"])
-        self.assertTrue(any("quality result file not found" in w for w in d["validity"]["warnings"]))
+    def test_a_path_that_does_not_exist_is_refused_before_measuring(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.v3(quality_path=self.tmp / "nope.json")
+        self.assertIn("--quality-result: file not found", str(cm.exception))
+        self.assertEqual(Fake.st["calls"], [])
+        self.assertFalse((self.tmp / "t.result.json").exists())
 
     def refused(self, q, identity=IDENT, text=None):
         with self.assertRaises(SystemExit) as cm:

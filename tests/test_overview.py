@@ -144,6 +144,20 @@ class Insights(unittest.TestCase):
         other = self.call("['Coder', 'Llama 3 8B', 'Llama 3 70B'].map(n => I.kindOf({model_full: n, quant: 'Q', protocol: 'p'}))", [])
         self.assertEqual(len(set(other + fam[:1])), 4)                                                    # a size in the main name is a different model
 
+    def test_automatic_comparisons_never_cross_speed_sources(self):
+        engine = scaled(dict(id="e1"), p=1.0)
+        stream = scaled(dict(id="s1", engine="0.1.43", date="2026-10-12T10:00:00-03:00", speed_source="stream"), p=2.0)
+        self.assertEqual(self.call("I.pairs(rows)", [engine, stream]), [])                                  # a newer build, but another speed source
+        stream2 = scaled(dict(id="s2", engine="0.1.44", date="2026-10-13T10:00:00-03:00", speed_source="stream"), p=2.5)
+        pairs = self.call("I.pairs(rows)", [engine, stream, stream2])
+        self.assertEqual([(p["a"]["id"], p["b"]["id"]) for p in pairs], [("s1", "s2")])                    # only the two stream rows are compared
+        self.assertNotEqual(self.call("I.kindOf(rows[0])", [engine]), self.call("I.kindOf(rows[0])", [stream]))
+        engine2 = scaled(dict(id="e2", engine="0.1.43", date="2026-10-12T10:00:00-03:00", speed_source="engine"), p=1.2)
+        explicit = self.call("I.pairs(rows)", [engine, engine2])
+        implicit = self.call("I.pairs(rows)", [engine, scaled(dict(id="e2", engine="0.1.43", date="2026-10-12T10:00:00-03:00"), p=1.2)])
+        self.assertEqual(len(explicit), 1)                                                                 # v1/v2 rows have no speed_source: engine
+        self.assertEqual(len(implicit), 1)
+
     def test_a_build_and_a_config_that_changed_together_is_a_mixed_pair_and_never_a_release(self):
         a = row("a", engine="0.1.43", config_id="c1", n_ctx=131072, args=["--max-context", "131072"])
         b = row("b", engine="0.1.44", config_id="c2", n_ctx=262144, args=["--max-context", "262144"], date="2026-10-12T10:00:00-03:00")

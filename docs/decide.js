@@ -1,5 +1,5 @@
 "use strict";
-// A/B decision page: draws what decide-logic.js computes. The URL is the whole state (?a=&b=&floor=&x=); everything from the files goes through textContent.
+// A/B decision page: draws what decide-logic.js computes. The URL is the whole state (?a=&b=&floor=&x=&theme=); everything from the files goes through textContent.
 (function () {
   var D = window.StrataDecide;
   var $ = function (id) { return document.getElementById(id); };
@@ -10,6 +10,19 @@
   var txt = function (v) { return v === null || v === undefined || v === "" ? "–" : String(v); };
 
   var state = D.parseParams(location.search), docs = { a: null, b: null }, token = 0;
+
+  // The theme is part of the URL (theme=light|dark); without it the page follows the system. The shared theme.js is not loaded here, so the same URL always draws the same way.
+  function systemTheme() { try { return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch (e) { return "light"; } }
+  var effectiveTheme = function () { return state.theme || systemTheme(); };
+  function applyTheme() { if (document.documentElement) document.documentElement.dataset.theme = effectiveTheme(); }
+  function themeButton() {
+    var nav = document.querySelector && document.querySelector("nav");
+    if (!nav) return;
+    var b = el("button", null, "theme-toggle"); b.type = "button";
+    function paint() { var dark = effectiveTheme() === "dark"; b.textContent = dark ? "Light mode" : "Dark mode"; b.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode"); }
+    b.addEventListener("click", function () { state.theme = effectiveTheme() === "dark" ? "light" : "dark"; writeUrl(); applyTheme(); paint(); });
+    paint(); nav.append(b);
+  }
 
   function writeUrl() {
     try { history.replaceState(null, "", location.pathname + D.buildSearch(state)); } catch (e) { /* file:// */ }
@@ -41,10 +54,13 @@
     if (res.warnings.length) { var ul = el("ul", null, "warnlist"); res.warnings.forEach(function (m) { ul.append(el("li", m)); }); w.append(ul); }
 
     var v = panel("verdict", "Verdict for b");
-    v.append(el("p", res.pass ? "b passes: the decode floor is met, the needle found every code, and no quality row is worse." : "b does not pass.", "headline " + cls(res.pass)));
+    var headline = res.verdict === "pass" ? "b passes: the decode floor is met, the needle found every code, and no quality row is worse."
+      : res.verdict === "inconclusive" ? "The verdict is inconclusive: the two results cannot be compared as they are, so b is not marked as passing." : "b does not pass.";
+    v.append(el("p", headline, "headline " + (res.verdict === "pass" ? "ok" : res.verdict === "inconclusive" ? "warnings" : "failed")));
     if (res.fails.length) { var f = el("ul", null, "warnlist"); res.fails.forEach(function (m) { f.append(el("li", m)); }); v.append(f); }
+    if (res.inconclusive.length) { v.append(el("p", "Why it is inconclusive:", "hint")); var iu = el("ul", null, "warnlist"); res.inconclusive.forEach(function (m) { iu.append(el("li", m)); }); v.append(iu); }
     if (res.notes.length) { var n = el("ul"); res.notes.forEach(function (m) { n.append(el("li", m)); }); v.append(n); }
-    v.append(el("p", "Rule: b passes when its long decode median is at least the floor, the needle found every code, and no quality row is worse than a. A tie is reported as a tie, never as a win. Quality counts come from a small set of cases (20 to 30), so the sample is small: a tie there means the data cannot tell the two apart, not that they are equal.", "hint"));
+    v.append(el("p", "Rule: b passes when its long decode median is at least the floor, the needle found every code, and no quality row is worse than a. It is inconclusive, never a pass, when the speed sources differ, the quality counts do not measure the same cases and instruments, or b is not a usable result. A tie is reported as a tie, never as a win. Quality counts come from a small set of cases (20 to 30), so the sample is small: a tie there means the data cannot tell the two apart, not that they are equal.", "hint"));
 
     var id = panel("identity", "The two results");
     var t = table(["", "a (reference)", "b (candidate)"]);
@@ -60,6 +76,7 @@
       addRow(st, [r.size + " · " + r.label, num(r.a, d), num(r.b, d), r.pct === null ? "–" : (r.pct > 0 ? "+" : "") + num(r.pct, 1) + " %", r.verdict], r.verdict === "faster" ? "win" : r.verdict === "slower" ? "slow" : "");
     });
     sp.append(wrapScroll(st));
+    if (res.speedMixed) sp.append(el("p", "The speed sources differ (a: " + res.identity.a.speed_source + ", b: " + res.identity.b.speed_source + "), so only the measured values are shown: no change and no faster or slower verdict is computed. The floor below is checked on b's own value.", "note"));
     sp.append(el("p", "Decode floor: b's long decode median is " + num(res.floor.value, 1) + " tok/s against a floor of " + num(res.floor.floor, 1) + " tok/s: " + (res.floor.ok ? "ok" : "not met") + ".", "headline " + cls(res.floor.ok)));
     sp.append(el("p", "Noise bands, the same as the dashboard: " + D.BAND.prompt + "% for prompt speed, " + D.BAND.decode + "% for decode and first token. A change inside the band is run-to-run noise. For first token, lower is faster.", "hint"));
 
@@ -77,6 +94,10 @@
     var qr = res.quality;
     if (qr.aSkipped || qr.bSkipped) {
       q.append(el("p", "Quality not measured" + (qr.aSkipped && qr.bSkipped ? " on either side." : qr.aSkipped ? " on a." : " on b."), "note"));
+    } else if (qr.incompatible.length) {
+      q.append(el("p", "The quality counts are inconclusive: they do not measure the same thing, so no tie, better or worse is computed.", "note"));
+      var qi = el("ul", null, "warnlist"); qr.incompatible.forEach(function (m) { qi.append(el("li", m)); }); q.append(qi);
+      [["a", qr.aFailed], ["b", qr.bFailed]].forEach(function (p) { q.append(el("p", "Failed cases on " + p[0] + " (opaque ids from the file): " + (p[1].length ? p[1].join(", ") : "none") + ".", "hint")); });
     } else {
       var qt = table(["Instrument", "a right/n", "a rate (95% interval)", "b right/n", "b rate (95% interval)", "Verdict"]);
       var units = function (r, side) { var c = side === "a" ? r.acases : r.bcases, u = side === "a" ? r.aunit : r.bunit; return (side === "a" ? r.aright + "/" + r.an : r.bright + "/" + r.bn) + (u ? " " + u + "s (" + c + " case" + (c === 1 ? "" : "s") + ")" : ""); };
@@ -88,7 +109,7 @@
       q.append(wrapScroll(qt));
       [["a", qr.aFailed], ["b", qr.bFailed]].forEach(function (p) { q.append(el("p", "Failed cases on " + p[0] + " (opaque ids from the file): " + (p[1].length ? p[1].join(", ") : "none") + ".", "hint")); });
     }
-    q.append(el("p", "Each instrument counts its own unit (a case or a question), so the rows are never added into one rate; the mean of instruments is a plain average of the rates and takes no part in the verdict. With 20 to 30 cases the sample is small. The interval is a Wilson score interval at 95%. Tie: the intervals overlap. Better or worse: they do not. A worse row also shows when b is more than " + state.x + " points below a.", "hint"));
+    q.append(el("p", "Each instrument counts its own unit (a case or a question), so the rows are never added into one rate; the mean of instruments is a plain average of the rates and takes no part in the verdict. With 20 to 30 cases the sample is small. The interval is a Wilson score interval at 95%. Tie: the intervals overlap. Better or worse: they do not. x is a flag, not a fail condition: a worse row is flagged when b is more than " + state.x + " percentage points below a.", "hint"));
   }
 
   function status(msg) { $("status").textContent = msg || ""; }
@@ -120,7 +141,7 @@
 
   // Every visible choice goes to the URL; a change of a or b loads again, a change of floor or x only redraws.
   function onId(key, input) {
-    return function () { var p = D.parseParams("?" + key + "=" + encodeURIComponent(input.value.trim())); state.errors = p.errors; state[key] = p[key]; writeUrl(); load(); };
+    return function () { var p = D.parseParams("?" + key + "=" + encodeURIComponent(input.value.trim())); state[key] = p[key]; state.errors = D.parseParams(D.buildSearch(state)).errors; writeUrl(); load(); };
   }
   function onNum(key, input, dflt) {
     return function () { var n = Number(input.value); state[key] = isFinite(n) && input.value !== "" && (key === "x" ? n >= 0 : n > 0) ? n : dflt; writeUrl(); refresh(); };
@@ -129,6 +150,8 @@
   $("in-b").addEventListener("change", onId("b", $("in-b")));
   $("in-floor").addEventListener("change", onNum("floor", $("in-floor"), D.DEFAULT_FLOOR));
   $("in-x").addEventListener("change", onNum("x", $("in-x"), D.DEFAULT_X));
+  applyTheme();
+  themeButton();
   writeUrl();
   load();
 })();

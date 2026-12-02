@@ -137,8 +137,32 @@ class V3Tests(V2Run):
         self.assertIn("runs[].needle is only allowed on needle runs", self.bad(self.v3, lambda d: d["runs"][0].update(needle={"seed": 1})))
         self.assertTrue(any("not in the public schema" in p for p in self.bad(self.v3, lambda d: d["needle"].update(answer="x"))))
         self.assertTrue(any("not in the public schema" in p for p in self.bad(self.v3, lambda d: [r for r in d["runs"] if r["size"] == "needle"][0]["needle"].update(answer="x"))))
-        self.assertEqual(self.bad(self.v3, lambda d: d["needle"].update(found=0)), [])            # finding nothing is a result, not an error
-        self.assertEqual(self.bad(self.v3, lambda d: d["needle"].update(found=9)), [])
+
+        def runs_found(d, values):
+            for r, v in zip([r for r in d["runs"] if r["size"] == "needle"], values):
+                r["needle"]["found"] = v
+        self.assertEqual(self.bad(self.v3, lambda d: (d["needle"].update(found=0), runs_found(d, (0, 0, 0)))), [])      # finding nothing is a result, not an error
+        self.assertEqual(self.bad(self.v3, lambda d: (d["needle"].update(found=9), runs_found(d, (3, 3, 3)))), [])
+        self.assertEqual(self.bad(self.v3, lambda d: (d["needle"].update(found=8), runs_found(d, (3, 3, 2)))), [])      # the run sum is accepted
+
+    def test_the_needle_summary_agrees_with_its_runs(self):
+        needs = "a result with the needle block needs needle and its three runs"
+        self.assertIn(needs, self.bad(self.v3, lambda d: d["needle"].update(found=9)))                     # runs add up to 8
+        self.assertIn(needs, self.bad(self.v3, lambda d: d["needle"].update(found=7)))
+        self.assertIn(needs, self.bad(self.v3, lambda d: d["needle"].update(found=8.5)))                   # a count is an integer
+        self.assertIn(needs, self.bad(self.v3, lambda d: d["needle"].update(codes=9.5)))
+        self.assertIn(needs, self.bad(self.v3, lambda d: d["needle"].update(seeds=3.5)))
+        self.assertIn(needs, self.bad(self.v3, lambda d: [r for r in d["runs"] if r["size"] == "needle"][0]["needle"].update(found=2.5)))
+        self.assertIn(needs, self.bad(self.v3, lambda d: d["needle"].update(target_tokens=30000)))         # runs say 28000
+        self.assertIn(needs, self.bad(self.v3, lambda d: [r for r in d["runs"] if r["size"] == "needle"][1]["needle"].update(target_tokens=27000)))
+        self.assertEqual(self.bad(self.v3, lambda d: None), [])
+
+    def test_a_failed_list_with_a_non_string_item_is_a_problem_not_a_crash(self):
+        needs = "a result with the quality block needs quality"
+        for item in ({"id": "q003"}, ["q003"], None, 3, True):
+            d = copy.deepcopy(self.v3)
+            d["quality"]["failed"][0] = item
+            self.assertIn(needs, validate.problems(d), repr(item))
 
     def test_a_skipped_quality_block_has_no_quality_data(self):
         d = skip_quality(self.v3)

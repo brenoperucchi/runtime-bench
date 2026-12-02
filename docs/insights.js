@@ -55,7 +55,7 @@
     if (main) return main;
     return words(note).filter(function (w) { return w !== "moe" && !/^\d+(\.\d+)?b$/.test(w); }).join("") || BARE_SWIFT;
   };
-  var kindOf = function (r) { return [r.protocol, family(r), r.quant].join("|"); };
+  var kindOf = function (r) { return [r.protocol, family(r), r.quant, r.speed_source || "engine"].join("|"); };
 
   function delta(a, b, m) {
     var x = size(a, m.size, m.field), y = size(b, m.size, m.field);

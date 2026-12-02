@@ -1,4 +1,4 @@
-// Runs docs/decide.js with a minimal DOM. argv: docsDir, JSON {"search": "?a=..", "files": {"results/x.result.json": {...}}, "change": ["in-floor", "95"]}.
+// Runs docs/decide.js with a minimal DOM. argv: docsDir, JSON {"search": "?a=..", "files": {"results/x.result.json": {...}}, "change": ["in-floor", "95"], "dark": false, "toggle": true}. toggle clicks the theme button last.
 // Prints {"text": all text the page wrote per section, "hidden": per section, "url": last history.replaceState URL, "inputs": {id: value}}.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -6,7 +6,8 @@ import vm from "node:vm";
 const [dir, cfgJson] = process.argv.slice(2);
 const cfg = JSON.parse(cfgJson);
 class El {
-  constructor(tag) { this.tag = tag; this.children = []; this._text = ""; this.className = ""; this.hidden = false; this.value = ""; this.listeners = {}; }
+  constructor(tag) { this.tag = tag; this.children = []; this._text = ""; this.className = ""; this.hidden = false; this.value = ""; this.listeners = {}; this.dataset = {}; this.attrs = {}; }
+  setAttribute(k, v) { this.attrs[k] = v; }
   get lastChild() { return this.children[this.children.length - 1]; }
   append(...c) { this.children.push(...c); }
   addEventListener(t, f) { this.listeners[t] = f; }
@@ -15,9 +16,11 @@ class El {
 }
 const els = {};
 let url = null;
-const document = { getElementById: (id) => (els[id] ||= new El(id)), createElement: (t) => new El(t), title: "" };
+const nav = new El("nav"), docEl = new El("html");
+const document = { getElementById: (id) => (els[id] ||= new El(id)), createElement: (t) => new El(t), title: "", documentElement: docEl, querySelector: (q) => (q === "nav" ? nav : null) };
 const sandbox = {
   document, console, URLSearchParams, Promise, setTimeout,
+  matchMedia: () => ({ matches: !!cfg.dark }),
   location: { search: cfg.search, pathname: "/decide.html" },
   history: { replaceState: (_s, _t, u) => { url = u; } },
   fetch: async (id) => (id in cfg.files ? { ok: true, json: async () => cfg.files[id] } : { ok: false, status: 404 }),
@@ -36,7 +39,12 @@ if (cfg.change) {
   e.listeners.change();
   await wait();
 }
+if (cfg.toggle) {
+  nav.children.find((c) => c.className === "theme-toggle").listeners.click();
+  await wait();
+}
 console.log(JSON.stringify({
+  theme: docEl.dataset.theme, toggleLabel: (nav.children.find((c) => c.className === "theme-toggle") || {})._text,
   text: Object.fromEntries(ids.map((i) => [i, document.getElementById(i).textContent])),
   hidden: Object.fromEntries(ids.map((i) => [i, document.getElementById(i).hidden])),
   url, inputs,

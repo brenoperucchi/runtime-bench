@@ -9,8 +9,10 @@ ROOT = Path(__file__).resolve().parent.parent
 NODE = shutil.which("node")
 
 
-def doc(label, sizes=None, host="same-host", agent=None, clients=None):
+def doc(label, sizes=None, host="same-host", agent=None, clients=None, source=None):
     d = {"label": label, "runner": {"host_relation": host}, "sizes": {}}
+    if source:
+        d["protocol"] = {"speed_source": source}
     for name, f in (sizes or {}).items():
         d["sizes"][name] = {k: {"median": v} for k, v in f.items()}
     if agent is not None:
@@ -86,6 +88,21 @@ class Scoreboard(unittest.TestCase):
         self.assertTrue(any("First token" in e for e in out["excluded"]))
         same = self.compute([a, doc("c", MED(1000, 100, ttft=900), host="same-host")])
         self.assertIn("medium:ttft_ms", [m["key"] for m in same["metrics"]])
+
+    def test_results_with_different_speed_sources_are_never_counted_against_each_other(self):
+        out = self.compute([doc("a", MED(1000, 100, ttft=200), source="engine"), doc("b", MED(2000, 200, ttft=100), source="stream")])
+        self.assertEqual(out["metrics"], [])
+        self.assertFalse(out["sameSource"])
+        self.assertEqual(out["headline"]["kind"], "none")
+        self.assertTrue(all("different speed sources" in x for x in out["excluded"]) and out["excluded"])
+
+    def test_the_same_speed_source_or_none_declared_still_counts(self):
+        for src in ("engine", "stream", None):
+            out = self.compute([doc("a", MED(1000, 100), source=src), doc("b", MED(2000, 200), source=src)])
+            self.assertEqual(out["headline"]["leaders"], [1], src)
+            self.assertTrue(out["sameSource"])
+        out = self.compute([doc("a", MED(1000, 100)), doc("b", MED(2000, 200), source="engine")])        # v1/v2 default is engine
+        self.assertEqual(out["headline"]["leaders"], [1])
 
     def test_the_agent_cache_hit_rate_ties_within_two_points(self):
         out = self.compute([doc("a", agent=99.0), doc("b", agent=97.5)])

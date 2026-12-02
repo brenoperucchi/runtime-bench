@@ -102,6 +102,7 @@ function v3Fields(doc, proto, runs) {
 }
 // The runs name exactly the wanted requests, each once (`entries` are the idents of the runs, null when a run does not name itself).
 const exactly = (entries, wanted) => !entries.includes(null) && entries.length === new Set(entries).size && entries.length === wanted.length && wanted.every((w) => entries.includes(w));
+const isInt = (x) => tnum(x) && Number.isSafeInteger(x);
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 // The needle block of a finished v3 result: one request per seed, each asking for the three codes, and a summary that agrees.
 function needleOk(doc, runs, streamed, data) {
@@ -110,12 +111,13 @@ function needleOk(doc, runs, streamed, data) {
   const pool = runs.filter((r) => r.size === "needle");
   const mine = (r) => {
     const n = r.needle;
-    return isObj(n) && tnum(n.seed) && n.seed === r.index && tnum(n.codes) && n.codes === codes && tnum(n.found) && n.found >= 0 && n.found <= n.codes && tnum(n.target_tokens) && r.kind === "run";
+    return isObj(n) && tnum(n.seed) && n.seed === r.index && isInt(n.codes) && n.codes === codes && isInt(n.found) && n.found >= 0 && n.found <= n.codes && tnum(n.target_tokens) && n.target_tokens === needle.target_tokens && r.kind === "run";
   };
-  return isObj(needle) && tnum(needle.seeds) && needle.seeds === seeds && tnum(needle.codes) && needle.codes === seeds * codes
-    && tnum(needle.found) && needle.found >= 0 && needle.found <= needle.codes && tnum(needle.target_tokens)
+  return isObj(needle) && isInt(needle.seeds) && needle.seeds === seeds && isInt(needle.codes) && needle.codes === seeds * codes
+    && isInt(needle.found) && needle.found >= 0 && needle.found <= needle.codes && tnum(needle.target_tokens)
     && ["prompt_tokens", "ttft_ms", "wall_ms"].every((k) => isObj(needle[k]) && tnum(needle[k].median))
-    && exactly(pool.map((r) => ident(r.index)), range(1, seeds).map(String)) && pool.every((r) => mine(r) && streamed(r));
+    && exactly(pool.map((r) => ident(r.index)), range(1, seeds).map(String)) && pool.every((r) => mine(r) && streamed(r))
+    && needle.found === pool.reduce((t, r) => t + r.needle.found, 0);
 }
 // The quality block of a finished v3 result: counts that add up and opaque ids, nothing else.
 function qualityOk(quality, data) {
@@ -126,8 +128,8 @@ function qualityOk(quality, data) {
   const rows = Object.values(ins);
   if (!rows.every((v) => isObj(v) && count(v.n) && count(v.right) && v.right <= v.n && count(v.cases) && v.cases >= 1 && (v.unit === "case" || v.unit === "question") && (v.unit === "case" ? v.n === v.cases : v.n >= v.cases))) return false;
   const idRe = new RegExp(data.quality_id_re), sum = (f) => rows.reduce((t, v) => t + v[f], 0);
-  return sum("n") === n && sum("right") === right && sum("cases") === nCases && failed.length <= nCases && failed.length <= n - right && new Set(failed).size === failed.length
-    && failed.every((f) => typeof f === "string" && idRe.test(f)) && (failed.length === 0) === (right === n);
+  return sum("n") === n && sum("right") === right && sum("cases") === nCases && failed.every((f) => typeof f === "string" && idRe.test(f))
+    && failed.length <= nCases && failed.length <= n - right && new Set(failed).size === failed.length && (failed.length === 0) === (right === n);
 }
 // v2 adds first-token timing, the suite and the host relation, v3 the needle and quality blocks and the speed source; an older result must not carry
 // what a newer protocol added, and a v2 or v3 result must declare the closed ones.

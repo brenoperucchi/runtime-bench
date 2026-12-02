@@ -547,12 +547,12 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
     if path.exists():
         log(f"refusing to overwrite {path}")
         return 2
-    quality, quality_warning = None, None
+    quality = None
     if v3:                                      # checked before anything is measured: a file that does not fit this run is refused at once
         try:
             quality = import_quality(quality_result, (identity or {}).get("model") or {}) if quality_result is not None else None
         except FileNotFoundError:
-            quality_warning = "quality result file not found: the quality block is skipped"
+            raise SystemExit(f"--quality-result: file not found: {quality_result}")
         except (QualityError, ValueError, OSError) as e:
             raise SystemExit(f"--quality-result: {e}")
     API_KEY["value"] = api_key
@@ -583,9 +583,7 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
             log(f"needle skipped: the server context {server['n_ctx']!r} is under {NEEDLE_MIN_CTX} tokens")
     if v3 and quality is None:                  # the quality block is imported, never run here
         skipped.append({"block": "quality", "reason": "quality_result_missing"})
-        if quality_warning:
-            warnings.append(quality_warning)
-        log("quality skipped: no quality result file (--quality-result)")
+        log("quality skipped: no --quality-result given")
     if "clients" in sizes and server["slots"] is not None and server["slots"] < 2:
         skipped.append({"block": "clients", "reason": "no_parallel_slots"})
         sizes = [x for x in sizes if x != "clients"]
