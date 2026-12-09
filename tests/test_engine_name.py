@@ -31,7 +31,7 @@ class EngineName(unittest.TestCase):
         self.assertEqual(build_site.engine_label({"build_info": "Strata 0.1.44"}, {}), "Strata 0.1.44")
         rows = json.loads((ROOT / "docs" / "data.json").read_text())["results"]
         self.assertTrue(all(r.get("engine_name") and r.get("engine_label") for r in rows))
-        self.assertEqual({r["engine_name"] for r in rows}, {"Strata", "DACAN"})
+        self.assertEqual({r["engine_name"] for r in rows}, {"Strata", "basalt"})        # DACAN was a mislabelled Strata build, fixed at the source
 
     @unittest.skipUnless(NODE, "node is not installed")
     def test_document_label(self):

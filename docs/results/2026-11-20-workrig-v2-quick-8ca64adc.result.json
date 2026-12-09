@@ -1,7 +1,7 @@
 {
  "schema": "strata-bench/v2",
  "label": "workrig-v2-quick",
- "build_info": "DACAN 0.1.42",
+ "build_info": "Strata 0.1.42",
  "model_path": "Swift-1.5-Qwen3.8-Flash-Next-dense-Q8_0.gguf",
  "n_ctx": 262144,
  "runner": {
@@ -32,7 +32,7 @@
   "machine_id": "msi-z890-rtx4090"
  },
  "engine": {
-  "build_info": "DACAN 0.1.42",
+  "build_info": "Strata 0.1.42",
   "version": "0.1.42",
   "backend": "cuda"
  },

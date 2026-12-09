@@ -102,7 +102,7 @@ class RenderedDashboard(unittest.TestCase):
         self.assertNotIn("<img", text)
 
     def test_the_plain_rows_still_render_their_numbers(self):
-        sample = json.loads((ROOT / "docs" / "data.json").read_text())["results"][0]
+        sample = next(r for r in json.loads((ROOT / "docs" / "data.json").read_text())["results"] if r["gpu"])      # results that declare no GPU draw an empty cell
         out = self.render([sample])
         self.assertIn(sample["gpu"], out["perf"])                                       # whichever result the file lists first
         self.assertIn("title='Click for more details'", out["perf"])                   # the hover hint on the row
