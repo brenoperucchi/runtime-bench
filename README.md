@@ -7,7 +7,7 @@ runtime-bench was called strata-bench. The schema ids in result files still use 
 **Results and dashboard: https://brenoperucchi.github.io/runtime-bench/**
 
 <p align="center">
-  <a href="https://brenoperucchi.github.io/runtime-bench/quick.html">
+  <a href="https://brenoperucchi.github.io/runtime-bench/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/img/quick-dark.png">
       <img src="docs/img/quick.png" alt="The runtime-bench quick view: a list of results on the left, one card per selected result, and a bar chart of the prompt speed at each prompt size" width="900">
@@ -58,7 +58,7 @@ Two more filters narrow the list. Show picks the full reports (those that state 
 
 ## Quick view
 
-[`quick.html`](https://brenoperucchi.github.io/runtime-bench/quick.html) draws one measurement for up to three results as bars, with a card for each result and a table of the change against a baseline. A change inside the noise band is shown as noise, never as a win.
+[the home page](https://brenoperucchi.github.io/runtime-bench/) draws one measurement for up to three results as bars, with a card for each result and a table of the change against a baseline. A change inside the noise band is shown as noise, never as a win.
 
 - The result list is newest first. Results sent under your name come first when the link has `?by=your-name`.
 - Filters opens a dialog to search by name, GPU, model, quantisation, protocol, engine version and date.

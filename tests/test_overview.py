@@ -366,7 +366,7 @@ class OverviewHtml(unittest.TestCase):
         self.assertEqual(unknown["perf"].count("class='openable'"), 3)                    # a link to an unknown quantisation shows everything
 
     def test_the_tabs_are_dashboard_results_health_and_the_overview_lives_under_the_first(self):
-        html = (ROOT / "docs" / "index.html").read_text()
+        html = (ROOT / "docs" / "dashboard.html").read_text()
         order = [html.index(f'id="tab-{t}"') for t in ("dash", "perf", "reports", "health")]
         self.assertEqual(order, sorted(order))
         self.assertIn(">Dashboard</button>", html)
@@ -428,7 +428,7 @@ class OverviewHtml(unittest.TestCase):
         self.assertNotIn('class="card kpi"', cards)
 
     def test_the_page_loads_the_insight_modules_before_the_app(self):
-        html = (ROOT / "docs" / "index.html").read_text()
+        html = (ROOT / "docs" / "dashboard.html").read_text()
         self.assertLess(html.index("insights.js"), html.index("overview.js"))
         self.assertLess(html.index("overview.js"), html.index("app.js"))
 

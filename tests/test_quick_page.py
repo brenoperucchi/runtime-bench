@@ -319,7 +319,7 @@ class QuickPage(unittest.TestCase):
         out = self.render(f, f"?ids={IDS[0]}", toggle=True)
         self.assertEqual(out["theme"], "dark")
         self.assertTrue(out["url"].endswith("&theme=dark"), out["url"])
-        self.assertNotIn("theme.js", (ROOT / "docs" / "quick.html").read_text())
+        self.assertNotIn("theme.js", (ROOT / "docs" / "index.html").read_text())
 
     def test_a_failed_result_shows_a_warning(self):
         d = trim(real(V2))
@@ -376,11 +376,11 @@ class QuickPage(unittest.TestCase):
         self.assertIn("box-b", out["listText"])
         self.assertEqual(out["text"]["sel-count"], "0/3 selected")
         out = self.render(files, "", index=index, steps=[["tick", IDS[1], True], ["tick", IDS[0], True]])
-        self.assertEqual((out["url"] or "").replace("/quick.html", "").split("&")[0], f"?ids={IDS[1]},{IDS[0]}")        # the order of the clicks is the order in the link
+        self.assertEqual((out["url"] or "").replace("/index.html", "").split("&")[0], f"?ids={IDS[1]},{IDS[0]}")        # the order of the clicks is the order in the link
         self.assertIn(f"base={IDS[1]}", out["url"])                                  # the first selected is the baseline
         self.assertEqual(out["text"]["sel-count"], "2/3 selected")
         out = self.render(files, "", index=index, steps=[["tick", IDS[1], True], ["tick", IDS[1], False]])
-        self.assertEqual((out["url"] or "").replace("/quick.html", ""), "")
+        self.assertEqual((out["url"] or "").replace("/index.html", ""), "")
         self.assertTrue(out["hidden"]["chart-panel"])
 
     def test_the_sidebar_is_newest_first_yours_on_top_and_ticked_ones_lead(self):
@@ -393,7 +393,7 @@ class QuickPage(unittest.TestCase):
         out = self.render(files, "?by=Ann", index=index)
         self.assertEqual([e["id"] for e in out["list"]][:3], [IDS[0], IDS[1], IDS[2]])
         self.assertIn("yours", out["listText"])
-        self.assertEqual((out["url"] or "").replace("/quick.html", ""), "?by=Ann")
+        self.assertEqual((out["url"] or "").replace("/index.html", ""), "?by=Ann")
         out = self.render(files, "", index=index, steps=[["tick", IDS[1], False], ["tick", IDS[2], False], ["tick", IDS[0], False], ["tick", IDS[0], True]])     # a ticked result never sits below the others
         self.assertEqual([e["id"] for e in out["list"]][0], IDS[0])
 
@@ -431,7 +431,7 @@ class QuickPage(unittest.TestCase):
         self.assertEqual([e["id"] for e in out["list"] if e["checked"]], [IDS[1], IDS[2], "results/full-c.result.json"])
         self.assertEqual(out["text"]["sel-count"], "3/3 selected")
         self.assertIn("3 newest standard-v2 · full", out["text"]["default-note"])
-        self.assertIn(out["url"], (None, "/quick.html"))                       # the address is not written for a pick the page made
+        self.assertIn(out["url"], (None, "/index.html"))                       # the address is not written for a pick the page made
         self.assertFalse(out["hidden"]["chart-panel"])
 
     def test_it_does_not_pick_when_no_protocol_has_three_or_the_address_names_results(self):
@@ -451,7 +451,7 @@ class QuickPage(unittest.TestCase):
         out = self.render(self.files3(), "?by=ANN", index=index)
         self.assertEqual([e["id"] for e in out["list"] if e["checked"]], [IDS[0], IDS[1]])      # only theirs, even with fewer than three
         self.assertIn("Showing your 2 newest", out["text"]["default-note"])
-        self.assertEqual((out["url"] or "").replace("/quick.html", ""), "?by=ANN")
+        self.assertEqual((out["url"] or "").replace("/index.html", ""), "?by=ANN")
         out = self.render(self.files3(), "?by=nobody", index=index)
         self.assertEqual(out["text"]["sel-count"], "0/3 selected")
 
@@ -472,7 +472,7 @@ class QuickPage(unittest.TestCase):
         self.assertEqual(out["text"]["sel-count"], "3/3 selected")
         self.assertIn("Three results at most", out["text"]["sel-note"])
         self.assertEqual([e["id"] for e in out["list"] if e["checked"]], four[:3])
-        self.assertEqual((out["url"] or "").replace("/quick.html", "").split("&")[0], "?ids=" + ",".join(four[:3]))
+        self.assertEqual((out["url"] or "").replace("/index.html", "").split("&")[0], "?ids=" + ",".join(four[:3]))
 
     def test_search_box_narrows_the_list(self):
         index = [{"id": IDS[0], "label": "alpha-box", "protocol": "standard-v2", "date": "2026-10-12", "machine_id": "m"},
@@ -497,7 +497,7 @@ class QuickPage(unittest.TestCase):
         self.assertIn("this browser only", out["listText"])
         out = self.render({IDS[0]: trim(real(V2))}, f"?ids={IDS[0]}", steps=[["load", [self.local_file()]], ["tick", "local:1", True]])
         self.assertEqual(out["text"]["sel-count"], "2/3 selected")
-        self.assertEqual((out["url"] or "").replace("/quick.html", "").split("&")[0], f"?ids={IDS[0]}")                  # only the published id is written
+        self.assertEqual((out["url"] or "").replace("/index.html", "").split("&")[0], f"?ids={IDS[0]}")                  # only the published id is written
         self.assertNotIn("local", out["url"])
         self.assertIn("Local files are not part of the link", out["text"]["local-note"])
         self.assertFalse(out["hidden"]["local-note"])
@@ -555,12 +555,12 @@ class QuickPage(unittest.TestCase):
         self.assertNotIn("XMLHttpRequest", (ROOT / "docs" / "quick.js").read_text())
 
     def test_links_and_credit(self):
-        html = (ROOT / "docs" / "quick.html").read_text()
+        html = (ROOT / "docs" / "index.html").read_text()
         self.assertIn("Idea and first version by dshein-alt (issue 32); this page is a rewrite on the site's own data.", html)
-        self.assertIn('id="quick-go"', (ROOT / "docs" / "index.html").read_text())
-        self.assertIn("quick.html?ids=", (ROOT / "docs" / "app.js").read_text())
+        self.assertIn('id="quick-go"', (ROOT / "docs" / "dashboard.html").read_text())
+        self.assertIn("index.html?ids=", (ROOT / "docs" / "app.js").read_text())
         for page in ("compare", "decide", "result", "contributors"):
-            self.assertIn('href="quick.html"', (ROOT / "docs" / f"{page}.html").read_text(), page)
+            self.assertIn('href="index.html"', (ROOT / "docs" / f"{page}.html").read_text(), page)
 
 
 if __name__ == "__main__":

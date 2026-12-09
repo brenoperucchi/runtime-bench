@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>runtime-bench community results</title>
+<meta name="description" content="Community measurements of local LLM inference runtimes with fixed public prompts, plus a health view of catastrophic failures.">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>runtime-bench</h1>
+    <p class="lede">Community measurements of local LLM inference runtimes (<a href="https://github.com/Niko1221/Strata">Strata</a> and llama.cpp servers, among others) with fixed public prompts. Every result passes the same validator before it appears here.</p>
+    <nav>
+      <a href="index.html">Quick view</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="https://github.com/brenoperucchi/runtime-bench/blob/main/docs/PROTOCOL.md">Protocol</a>
+      <a href="submit.html">Submit a result</a>
+      <a href="https://github.com/brenoperucchi/runtime-bench">Source</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <p class="note" id="independence">runtime-bench is an independent project. It is not part of any of the runtimes it measures and is not maintained by their authors.</p>
+  <section id="cards" class="stats" aria-label="Summary"></section>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-dash" aria-selected="true" aria-controls="view-dash">Dashboard</button>
+    <button role="tab" id="tab-perf" aria-selected="false" aria-controls="view-perf">Results</button>
+    <button role="tab" id="tab-reports" aria-selected="false" aria-controls="view-reports">Community reports</button>
+    <button role="tab" id="tab-health" aria-selected="false" aria-controls="view-health">Health</button>
+  </div>
+  <section id="view-dash" role="tabpanel" aria-labelledby="tab-dash">
+    <section id="overview" class="overview" aria-label="Overview" hidden>
+      <article class="panel full" id="ov-map"></article>
+      <article class="panel full" id="ov-pairs"></article>
+      <article class="panel full" id="ov-same"></article>
+    </section>
+  </section>
+  <section id="view-perf" role="tabpanel" aria-labelledby="tab-perf" hidden>
+    <div class="filters" id="filters"></div>
+    <div class="compare-bar" id="compare-bar"><span id="compare-count">Tick two or three rows to compare them: a scoreboard shows who is in front on more measures.</span> <a class="button" id="compare-go" href="#" aria-disabled="true">Compare</a> <a class="button" id="decide-go" href="#" aria-disabled="true" title="Tick exactly two standard-v3 results: the first is the reference, the second the candidate">A/B report</a> <a class="button" id="quick-go" href="#" aria-disabled="true" title="Tick one to three results: a chart of one measurement across sizes">Quick view</a></div>
+    <div class="scroll"><table id="perf"></table></div>
+    <p class="hint">Click a row for the full details: configuration, every request, charts and the raw file. Speeds are the engine's own timings, median of the measured runs (tokens per second, higher is better). The Medium, Long and XLong columns are prompt speeds for those prompts; decode speed is the medium prompt's. Results with a different configuration or engine are different measurements: compare rows that share the same model and configuration (the details page shows it). The first-token times and the agent-cache hit rate, which only <code>standard-v2</code> results have, are on each result's details page and in the comparison; the two protocols are never ranked against each other on them. A <i>stream</i> badge (<code>standard-v3</code>, servers that send no engine timings) means the speeds were derived from the token stream and are not comparable with engine-timed results. A badge such as <i>lan</i> means the client ran on another machine, so first-token times include the network.</p>
+  </section>
+  <section id="view-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+    <div class="filters">
+      <label>Search<input type="search" id="reports-filter" placeholder="GPU, CPU, RAM, board..." autocomplete="off"></label>
+      <label>Engine version<select id="reports-strata"><option value="">All</option></select></label>
+      <label>Quantisation<select id="reports-quant"><option value="">All</option></select></label>
+      <label>Show<select id="reports-show"><option value="full">Only full</option><option value="speeds">Only with speeds</option><option value="all">All</option></select></label>
+      <label>Context<select id="reports-context"><option value="">Any</option><option value="32k">Up to 32K</option><option value="128k">Up to 128K</option><option value="256k">Up to 256K</option><option value="1m">Up to 1M</option><option value="over">Over 1M</option></select></label>
+    </div>
+    <div id="reports"><p class="hint">Loading the reports...</p></div>
+  </section>
+  <section id="view-health" role="tabpanel" aria-labelledby="tab-health" hidden>
+    <div id="health-summary" class="cards"></div>
+    <div class="scroll"><table id="health"></table></div>
+    <p class="hint">The health view lists only catastrophic failures that the runner recorded: the server crashed, ran out of memory, returned degenerate output, hung, or answered with a 5xx error. A client-side problem or an interrupted run is never published.</p>
+  </section>
+  <section id="empty" class="empty" hidden>
+    <h2>No results yet</h2>
+    <p>Be the first. Run the benchmark against your own server and send the result file in a pull request; the guide takes about ten minutes.</p>
+    <p><a class="button" href="submit.html">Submit a result</a></p>
+  </section>
+  <noscript><p class="note">This page needs JavaScript to draw the tables. The data is plain JSON in <a href="data.json">data.json</a>.</p></noscript>
+</main>
+<footer class="wrap">
+  <p>Data: <a href="data.json">data.json</a>, built from <code>results/</code> by <code>tools/build_site.py</code>. MIT licensed.</p>
+</footer>
+<script src="insights.js"></script>
+<script src="overview.js"></script>
+<script src="community.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

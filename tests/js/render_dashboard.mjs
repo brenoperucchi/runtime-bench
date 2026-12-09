@@ -30,7 +30,7 @@ const document = {
 };
 const sandbox = {
   document, console,
-  location: { search: "", hash: "", pathname: "/index.html", href: "", ...(locationJson ? JSON.parse(locationJson) : {}) },
+  location: { search: "", hash: "", pathname: "/dashboard.html", href: "", ...(locationJson ? JSON.parse(locationJson) : {}) },
   history: { replaceState() {} },
   URLSearchParams,
   fetch: async () => ({ json: async () => data }),

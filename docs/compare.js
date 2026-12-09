@@ -93,7 +93,7 @@
       var th = el("th", null, "colhead"), a = el("a", d.label || "result"); a.href = "result.html?id=" + encodeURIComponent(ids[i]);
       th.append(a);
       var rest = ids.filter(function (_, j) { return j !== i; });
-      var x = el("a", "remove", "remove"); x.href = rest.length ? "compare.html?ids=" + rest.map(encodeURIComponent).join(",") : "index.html"; x.title = "Take this column out";
+      var x = el("a", "remove", "remove"); x.href = rest.length ? "compare.html?ids=" + rest.map(encodeURIComponent).join(",") : "dashboard.html"; x.title = "Take this column out";
       th.append(el("br"), el("span", i === 0 ? "baseline" : "vs baseline", "hint"), document.createTextNode(" · "), x);
       hr.append(th);
     });

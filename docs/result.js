@@ -91,7 +91,7 @@
     $("title").textContent = doc.label || "Result";
     var sub = $("subtitle"); sub.textContent = "";
     sub.append(document.createTextNode(((doc.submission || {}).date || "").slice(0, 10) + (e.version || doc.build_info ? " · " + (e.version || doc.build_info) : "")));
-    if ((doc.submission || {}).by) { var a = el("a", doc.submission.by); a.href = "index.html?by=" + encodeURIComponent(doc.submission.by); put(sub, document.createTextNode(" · submitted by "), a, document.createTextNode(" (declared)")); }
+    if ((doc.submission || {}).by) { var a = el("a", doc.submission.by); a.href = "dashboard.html?by=" + encodeURIComponent(doc.submission.by); put(sub, document.createTextNode(" · submitted by "), a, document.createTextNode(" (declared)")); }
     $("raw").href = id;
     $("status").textContent = "";
 
@@ -258,7 +258,7 @@
       var add = function (text, href) { var a = el("a", text); a.href = href; nav.append(a); };
       if (i > 0) add("← Newer", "result.html?id=" + encodeURIComponent(ids[i - 1]));
       if (i < ids.length - 1) add("Older →", "result.html?id=" + encodeURIComponent(ids[i + 1]));
-      if (ids.length > 1) add("Compare with another", "index.html?compare=" + encodeURIComponent(id));
+      if (ids.length > 1) add("Compare with another", "dashboard.html?compare=" + encodeURIComponent(id));
     }).catch(function () { /* no neighbours */ });
   }
   fetch(id, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }).then(function (doc) { render(doc, id); neighbours(); }).catch(function () {

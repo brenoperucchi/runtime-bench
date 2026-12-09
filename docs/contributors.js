@@ -29,7 +29,7 @@
     return "<p class='lede-text'>Every row is someone who ran runtime-bench on their own machine and sent the result. " + esc(list.length) + " people so far, " + esc(total) + " results between them. Thank you.</p>" +
       "<div class='scroll'><table class='contributors'><thead><tr><th>Name</th><th class='num'>Results</th><th>GPUs</th><th>Engine versions</th><th>First</th><th>Latest</th></tr></thead><tbody>" +
       list.map(function (p) {
-        return "<tr><td><a href='index.html?by=" + encodeURIComponent(p.name) + "'>" + esc(p.name) + "</a></td><td class='num'>" + esc(p.results) + "</td><td>" + esc(p.gpus.join(", ") || "–") + "</td><td>" + esc(p.engines.join(", ") || "–") + "</td><td class='nowrap'>" + esc(p.first || "–") + "</td><td class='nowrap'>" + esc(p.last || "–") + "</td></tr>";
+        return "<tr><td><a href='dashboard.html?by=" + encodeURIComponent(p.name) + "'>" + esc(p.name) + "</a></td><td class='num'>" + esc(p.results) + "</td><td>" + esc(p.gpus.join(", ") || "–") + "</td><td>" + esc(p.engines.join(", ") || "–") + "</td><td class='nowrap'>" + esc(p.first || "–") + "</td><td class='nowrap'>" + esc(p.last || "–") + "</td></tr>";
       }).join("") + "</tbody></table></div>" +
       "<p class='hint'>A name is declared by whoever sent the result and is not verified. Click a name to see that person's results. Want to be on this list? <a href='submit.html'>Send a result</a>.</p>";
   }

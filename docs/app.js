@@ -207,7 +207,7 @@
     var qk = $("quick-go");
     if (qk) {          // the quick view reads one to three results
       qk.setAttribute("aria-disabled", n < 1 ? "true" : "false");
-      qk.href = n < 1 ? "#" : "quick.html?ids=" + state.selected.map(encodeURIComponent).join(",");
+      qk.href = n < 1 ? "#" : "index.html?ids=" + state.selected.map(encodeURIComponent).join(",");
     }
     var ab = $("decide-go");
     if (ab) {          // the A/B report reads exactly two standard-v3 results: the first ticked is the reference, the second the candidate

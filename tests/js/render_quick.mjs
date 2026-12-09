@@ -34,7 +34,7 @@ const json = (o) => ({ ok: true, json: async () => o });
 const sandbox = {
   document, console, URLSearchParams, Promise, setTimeout,
   matchMedia: () => ({ matches: true }),                       // a dark system must not change the page
-  location: { search: cfg.search, pathname: "/quick.html" },
+  location: { search: cfg.search, pathname: "/index.html" },
   history: { replaceState: (_s, _t, u) => { url = u; } },
   BenchQuickValidator: () => Promise.resolve({ gate: validator.gate, schema }),     // the real public validator, without the browser's module import
   fetch: async (id) => (id === "data.json" ? (cfg.index ? json({ results: cfg.index }) : { ok: false, status: 404 }) : id in cfg.files ? json(cfg.files[id]) : { ok: false, status: 404 }),

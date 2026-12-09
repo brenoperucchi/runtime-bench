@@ -36,7 +36,7 @@ class Contributors(unittest.TestCase):
         html = self.call("C.render(ROWS)")
         self.assertIn("2 people so far, 3 results", html)
         self.assertIn("Thank you", html)
-        self.assertIn("index.html?by=ana", html)
+        self.assertIn("dashboard.html?by=ana", html)
 
     def test_a_declared_name_never_reaches_the_page_as_markup(self):
         rows = [{"by": "<img src=x onerror=alert(1)>", "gpu": "<script>x</script>", "engine": "\"'><b>", "date": "2026-10-12"}]
@@ -44,7 +44,7 @@ class Contributors(unittest.TestCase):
         for bad in ("<img", "<script", "<b>"):
             self.assertNotIn(bad, html)
         self.assertIn("&lt;img", html)
-        self.assertIn("index.html?by=%3Cimg", html)                                   # the name in the link is URL-encoded
+        self.assertIn("dashboard.html?by=%3Cimg", html)                                   # the name in the link is URL-encoded
 
     def test_without_names_the_page_says_how_to_get_listed(self):
         self.assertIn("--by your-name", self.call("C.render([])"))
@@ -52,7 +52,7 @@ class Contributors(unittest.TestCase):
     def test_the_page_and_the_top_line_point_at_each_other(self):
         page = (ROOT / "docs" / "contributors.html").read_text()
         self.assertIn('<script src="contributors.js"></script>', page)
-        self.assertIn('href="index.html"', page)
+        self.assertIn('href="dashboard.html"', page)
         self.assertEqual(subprocess.run([NODE, "--check", str(ROOT / "docs" / "contributors.js")], capture_output=True).returncode, 0)
 
 

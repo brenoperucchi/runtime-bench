@@ -1,98 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quick view · runtime-bench</title>
-<meta name="description" content="One to three results at a glance: a chart of one measurement across sizes, a table of medians with ranges, and the change against a baseline.">
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <title>runtime-bench: Quick view</title>
+  <meta http-equiv="refresh" content="0; url=index.html">
+  <script>location.replace("index.html" + location.search + location.hash);</script>
 </head>
-<body class="quick">
-<header>
-  <div class="wrap">
-    <div class="q-top">
-      <h1>Quick view</h1>
-      <p class="lede" id="subtitle">Pick one to three results.</p>
-    </div>
-    <nav>
-      <a href="index.html">Dashboard</a>
-      <a href="quick.html">Quick view</a>
-      <a href="https://github.com/brenoperucchi/runtime-bench/blob/main/docs/PROTOCOL.md">Protocol</a>
-    </nav>
-  </div>
-</header>
-<main class="wrap">
-  <div class="q-work">
-    <aside class="q-side" aria-label="Results">
-      <section class="q-card">
-        <div class="q-sidehead"><h2>Results</h2><span id="sel-count" class="q-count">0/3 selected</span></div>
-        <div class="q-searchrow">
-          <input type="search" id="in-search" placeholder="Search results" aria-label="Search results" spellcheck="false" autocomplete="off">
-          <button type="button" id="open-finder" class="q-btn ghost" aria-haspopup="dialog">Filters</button>
-        </div>
-        <p class="q-inline" id="order-note"></p>
-        <p class="q-inline" id="default-note"></p>
-        <p class="q-inline" id="sel-note" role="status"></p>
-        <ul class="q-list" id="result-list"></ul>
-      </section>
-      <section class="q-card">
-        <h2>Local files</h2>
-        <div class="q-drop" id="drop">
-          <p>Drop <code>*.result.json</code> files here. They are read in this browser and never uploaded.</p>
-          <button type="button" id="pick" class="q-btn">Load local files</button>
-          <input type="file" id="file" accept=".json,application/json" multiple hidden>
-        </div>
-        <ul class="q-files" id="file-status" aria-live="polite"></ul>
-      </section>
-    </aside>
-    <div class="q-main">
-      <section class="q-card q-controls" id="controls">
-        <label>Measurement <select id="in-metric" disabled></select></label>
-        <label>Relative to <select id="in-base" disabled></select></label>
-        <label class="q-check"><input type="checkbox" id="in-shared"> Only measurements every result has</label>
-      </section>
-      <p class="q-inline" id="status" role="status"></p>
-      <p class="q-inline q-local" id="local-note" hidden></p>
-      <div id="notes"></div>
-      <div class="q-cards" id="cards"></div>
-      <section class="q-card" id="chart-panel" hidden>
-        <div class="q-charthead">
-          <div><h2 id="chart-title">Chart</h2><p class="hint" id="chart-sub"></p></div>
-          <div id="legend" class="qlegend"></div>
-        </div>
-        <div class="q-chart" id="chart"></div>
-      </section>
-      <section class="q-card" id="table-panel" hidden></section>
-      <section class="q-card" id="details" hidden></section>
-    </div>
-  </div>
-</main>
-<dialog id="finder" class="q-finder" aria-labelledby="finder-title">
-  <div class="q-finderhead"><h2 id="finder-title">Find results</h2><span id="finder-count" class="q-count"></span><button type="button" id="finder-close" class="q-btn ghost">Done</button></div>
-  <div class="q-finderbody">
-    <div class="q-filters">
-      <label class="q-wide">Search <input type="search" id="f-search" placeholder="Name, machine, model, engine..." spellcheck="false" autocomplete="off"></label>
-      <label class="q-wide">Your GitHub name <input type="text" id="f-me" placeholder="shown first when it matches Submitted by" spellcheck="false" autocomplete="off" maxlength="60"></label>
-      <label class="q-check q-wide"><input type="checkbox" id="f-mine"> Only mine (your name above, and files loaded here)</label>
-      <label>Submitted by <select id="f-by"></select></label>
-      <label>GPU <select id="f-gpu"></select></label>
-      <label>Model <select id="f-model"></select></label>
-      <label>Quantisation <select id="f-quant"></select></label>
-      <label>Protocol <select id="f-protocol"></select></label>
-      <label>Engine version <select id="f-engine"></select></label>
-      <label>From <input type="date" id="f-from"></label>
-      <label>To <input type="date" id="f-to"></label>
-      <button type="button" id="f-reset" class="q-btn ghost q-wide">Clear filters</button>
-    </div>
-    <div class="q-findlist"><p class="q-inline" id="finder-note" role="status"></p><ul class="q-list" id="finder-list"></ul></div>
-  </div>
-</dialog>
-<footer class="wrap">
-  <p>Everything on this page is read from result files in <code>results/</code> that passed the public validator.</p>
-  <p>Idea and first version by dshein-alt (issue 32); this page is a rewrite on the site's own data.</p>
-</footer>
-<script src="scoreboard.js"></script>
-<script src="quick-logic.js"></script>
-<script src="quick.js"></script>
-</body>
+<body><p>The Quick view is now the home page: <a href="index.html">index.html</a>.</p></body>
 </html>
