@@ -162,6 +162,40 @@ class QuickLogic(unittest.TestCase):
         self.assertEqual(f("xeon v100"), ["3xv100-q6"])
         self.assertEqual(f("nothing like this"), [])
 
+    def test_list_is_newest_first_with_local_and_yours_on_top(self):
+        rows = [
+            {"id": IDS[0], "label": "old-other", "protocol": "standard-v1", "date": "2026-10-01T10:00:00", "by": "alice"},
+            {"id": IDS[1], "label": "new-other", "protocol": "standard-v1", "date": "2026-11-20T10:00:00", "by": "bob"},
+            {"id": IDS[2], "label": "my-old", "protocol": "standard-v1", "date": "2026-10-05T10:00:00", "by": "Breno"},
+            {"id": "results/x.result.json", "label": "my-new", "protocol": "standard-v1", "date": "2026-11-02T10:00:00", "by": "breno"},
+        ]
+        order = lambda me: call("Q.sortEntries(rows.map(Q.entryOfRow), me).map(e => e.label)", rows=rows, me=me)
+        self.assertEqual(order(""), ["new-other", "my-new", "my-old", "old-other"])
+        self.assertEqual(order("BRENO"), ["my-new", "my-old", "new-other", "old-other"])
+        self.assertEqual(call("Q.sortEntries([Q.entryOfRow(rows[1]), Object.assign(Q.entryOfRow(rows[0]), {local: true})], '').map(e => e.label)", rows=rows), ["old-other", "new-other"])
+
+    def test_finder_filters_are_exact_and_combine(self):
+        rows = [
+            {"id": IDS[0], "label": "a", "protocol": "standard-v2", "suite": "full", "date": "2026-11-15T10:00:00", "by": "ann", "gpu": "RTX 5090", "model": "M1", "quant": "IQ3_S", "engine": "0.1.60"},
+            {"id": IDS[1], "label": "b", "protocol": "standard-v1", "date": "2026-10-21T10:00:00", "by": "bob", "gpu": "RTX 4090", "model": "M1", "quant": "Q6", "engine": "0.1.48"},
+            {"id": IDS[2], "label": "c", "protocol": "standard-v2", "suite": "quick", "date": "2026-10-30T10:00:00", "by": "ann", "gpu": "RTX 4090", "model": "M2", "quant": "IQ3_S", "engine": "0.1.60"},
+        ]
+        f = lambda flt, q="", me="": call("Q.filterEntries(rows.map(Q.entryOfRow), q, flt, me).map(e => e.label)", rows=rows, flt=flt, q=q, me=me)
+        self.assertEqual(f({"by": "ANN"}), ["a", "c"])
+        self.assertEqual(f({"gpu": "RTX 4090"}), ["b", "c"])
+        self.assertEqual(f({"protocol": "standard-v2"}), ["a", "c"])           # the suite does not matter for the protocol filter
+        self.assertEqual(f({"quant": "IQ3_S", "gpu": "RTX 4090"}), ["c"])
+        self.assertEqual(f({"from": "2026-10-25", "to": "2026-11-15"}), ["a", "c"])      # both ends included
+        self.assertEqual(f({"mine": True}, me="bob"), ["b"])
+        self.assertEqual(f({"mine": True}), [])                                  # no name, no local file: nothing is yours
+        self.assertEqual(f({"engine": "0.1.60"}, q="M2"), ["c"])
+        self.assertEqual(call("Q.facet(rows.map(Q.entryOfRow), 'gpu')", rows=rows), [{"value": "RTX 4090", "count": 2}, {"value": "RTX 5090", "count": 1}])
+
+    def test_by_name_is_part_of_the_link(self):
+        s = f"?ids={IDS[0]}&by=brenoperucchi"
+        self.assertEqual(call("Q.parseParams(s).by", s=s), "brenoperucchi")
+        self.assertEqual(call("Q.buildSearch(Q.parseParams(s))", s=s), s)
+
     def test_chart_scale_is_proportional_from_zero(self):
         sc = call("(() => { const s = Q.chartScale(87, 300); return {top: s.top, ticks: s.ticks, h: [0, 25, 50, 100].map(s.height)}; })()")
         self.assertEqual(sc["ticks"][0], 0)
@@ -337,7 +371,7 @@ class QuickPage(unittest.TestCase):
                  {"id": IDS[1], "label": "second", "protocol": "standard-v2", "suite": "full", "date": "2026-10-21T09:00:00", "machine_id": "box-b"}]
         files = {IDS[0]: trim(real(V1)), IDS[1]: trim(real(V2))}
         out = self.render(files, "", index=index)
-        self.assertEqual([e["id"] for e in out["list"]], IDS[:2])
+        self.assertEqual([e["id"] for e in out["list"]], [IDS[1], IDS[0]])               # newest first, whatever the order of data.json
         self.assertIn("standard-v2 · full", out["listText"])
         self.assertIn("box-b", out["listText"])
         self.assertEqual(out["text"]["sel-count"], "0/3 selected")
@@ -348,6 +382,87 @@ class QuickPage(unittest.TestCase):
         out = self.render(files, "", index=index, steps=[["tick", IDS[1], True], ["tick", IDS[1], False]])
         self.assertEqual((out["url"] or "").replace("/quick.html", ""), "")
         self.assertTrue(out["hidden"]["chart-panel"])
+
+    def test_the_sidebar_is_newest_first_yours_on_top_and_ticked_ones_lead(self):
+        index = [{"id": IDS[0], "label": "old", "protocol": "standard-v1", "date": "2026-10-01", "machine_id": "m", "by": "ann"},
+                 {"id": IDS[1], "label": "new", "protocol": "standard-v1", "date": "2026-11-01", "machine_id": "m", "by": "bob"},
+                 {"id": IDS[2], "label": "mid", "protocol": "standard-v1", "date": "2026-10-15", "machine_id": "m", "by": "carol"}]
+        files = self.files3()
+        out = self.render(files, "", index=index)
+        self.assertEqual([e["id"] for e in out["list"]][:3], [IDS[1], IDS[2], IDS[0]])
+        out = self.render(files, "?by=Ann", index=index)
+        self.assertEqual([e["id"] for e in out["list"]][:3], [IDS[0], IDS[1], IDS[2]])
+        self.assertIn("yours", out["listText"])
+        self.assertEqual((out["url"] or "").replace("/quick.html", ""), "?by=Ann")
+        out = self.render(files, "", index=index, steps=[["tick", IDS[1], False], ["tick", IDS[2], False], ["tick", IDS[0], False], ["tick", IDS[0], True]])     # a ticked result never sits below the others
+        self.assertEqual([e["id"] for e in out["list"]][0], IDS[0])
+
+    def test_the_finder_filters_and_ticks_the_same_selection(self):
+        index = [{"id": IDS[0], "label": "alpha", "protocol": "standard-v1", "date": "2026-10-01", "machine_id": "m", "gpu": "RTX 5090", "by": "ann"},
+                 {"id": IDS[1], "label": "beta", "protocol": "standard-v2", "suite": "full", "date": "2026-11-01", "machine_id": "m", "gpu": "RTX 4090", "by": "bob"}]
+        files = self.files3()
+        out = self.render(files, "", index=index, steps=[["open_finder"], ["finder", "f-gpu", "RTX 4090"]])
+        self.assertEqual([e["id"] for e in out["finderList"]], [IDS[1]])
+        self.assertIn("1 of 2 results", out["text"]["finder-count"])
+        self.assertTrue(out["finderOpen"])
+        self.assertEqual([e["id"] for e in out["list"]], [IDS[1], IDS[0]])                    # the sidebar has its own search and is not narrowed by the finder
+        out = self.render(files, "", index=index, steps=[["open_finder"], ["finder", "f-me", "bob"], ["finder", "f-mine", True], ["tick_finder", IDS[1], True]])
+        self.assertEqual([e["id"] for e in out["finderList"]], [IDS[1]])
+        self.assertIn(f"ids={IDS[1]}", out["url"])
+        self.assertIn("by=bob", out["url"])
+        self.assertEqual(out["text"]["sel-count"], "1/3 selected")
+        out = self.render(files, "", index=index, steps=[["open_finder"], ["finder", "f-search", "zzz"]])
+        self.assertEqual(out["finderList"], [])
+        self.assertIn("No result matches these filters", out["text"]["finder-list"])
+        out = self.render(files, "", index=index, steps=[["open_finder"], ["finder", "f-gpu", "RTX 4090"], ["reset_finder"]])
+        self.assertEqual(len(out["finderList"]), 2)
+        out = self.render(files, "", index=index, steps=[["open_finder"], ["close_finder"]])
+        self.assertFalse(out["finderOpen"])
+
+    def row(self, i, label, protocol, date, by="", suite=None, status="ok"):
+        return {"id": IDS[i] if i < 3 else f"results/{label}.result.json", "label": label, "protocol": protocol, "suite": suite, "date": date, "machine_id": "m", "by": by or None, "status": status}
+
+    def test_it_opens_with_the_three_newest_of_the_most_complete_protocol(self):
+        index = [self.row(0, "v1-new", "standard-v1", "2026-11-30"), self.row(1, "full-a", "standard-v2", "2026-11-01", suite="full"),
+                 self.row(2, "full-b", "standard-v2", "2026-10-20", suite="full"), self.row(3, "full-c", "standard-v2", "2026-10-10", suite="full"),
+                 self.row(4, "full-old", "standard-v2", "2026-09-01", suite="full"), self.row(5, "quick-new", "standard-v2", "2026-11-29", suite="quick")]
+        files = {r["id"]: trim(real(V2)) for r in index}
+        out = self.render(files, "", index=index)
+        self.assertEqual([e["id"] for e in out["list"] if e["checked"]], [IDS[1], IDS[2], "results/full-c.result.json"])
+        self.assertEqual(out["text"]["sel-count"], "3/3 selected")
+        self.assertIn("3 newest standard-v2 · full", out["text"]["default-note"])
+        self.assertIn(out["url"], (None, "/quick.html"))                       # the address is not written for a pick the page made
+        self.assertFalse(out["hidden"]["chart-panel"])
+
+    def test_it_does_not_pick_when_no_protocol_has_three_or_the_address_names_results(self):
+        index = [self.row(0, "a", "standard-v1", "2026-11-01"), self.row(1, "b", "standard-v2", "2026-11-02", suite="full")]
+        self.assertEqual(self.render(self.files3(), "", index=index)["text"]["sel-count"], "0/3 selected")
+        index = [self.row(i, n, "standard-v2", d, suite="full") for i, n, d in ((0, "a", "2026-11-01"), (1, "b", "2026-11-02"), (2, "c", "2026-11-03"))]
+        out = self.render(self.files3(), f"?ids={IDS[0]}", index=index)
+        self.assertEqual([e["id"] for e in out["list"] if e["checked"]], [IDS[0]])
+        self.assertEqual(out["text"]["default-note"], "")
+
+    def test_a_failed_run_is_never_picked_and_by_name_picks_only_their_own(self):
+        index = [self.row(0, "bad", "standard-v2", "2026-11-30", suite="full", status="failed"), self.row(1, "a", "standard-v2", "2026-11-03", suite="full"),
+                 self.row(2, "b", "standard-v2", "2026-11-02", suite="full"), self.row(3, "c", "standard-v2", "2026-11-01", suite="full")]
+        out = self.render({r["id"]: trim(real(V2)) for r in index}, "", index=index)
+        self.assertNotIn(IDS[0], [e["id"] for e in out["list"] if e["checked"]])
+        index = [self.row(0, "x", "standard-v1", "2026-11-30", by="Ann"), self.row(1, "y", "standard-v2", "2026-11-20", by="ann", suite="full"), self.row(2, "z", "standard-v2", "2026-11-25", by="bob", suite="full")]
+        out = self.render(self.files3(), "?by=ANN", index=index)
+        self.assertEqual([e["id"] for e in out["list"] if e["checked"]], [IDS[0], IDS[1]])      # only theirs, even with fewer than three
+        self.assertIn("Showing your 2 newest", out["text"]["default-note"])
+        self.assertEqual((out["url"] or "").replace("/quick.html", ""), "?by=ANN")
+        out = self.render(self.files3(), "?by=nobody", index=index)
+        self.assertEqual(out["text"]["sel-count"], "0/3 selected")
+
+    def test_changing_a_default_pick_makes_it_the_users_and_writes_the_link(self):
+        index = [self.row(i, n, "standard-v2", d, suite="full") for i, n, d in ((0, "a", "2026-11-01"), (1, "b", "2026-11-02"), (2, "c", "2026-11-03"))]
+        out = self.render(self.files3(), "", index=index, steps=[["metric", "decode_tps"]])
+        self.assertIn("metric=decode_tps", out["url"])
+        self.assertIn(f"ids={IDS[2]},{IDS[1]},{IDS[0]}", out["url"])
+        self.assertEqual(out["text"]["default-note"], "")
+        out = self.render(self.files3(), "", index=index, steps=[["tick", IDS[2], False]])
+        self.assertIn(f"ids={IDS[1]},{IDS[0]}", out["url"])
 
     def test_a_fourth_selection_is_refused_with_a_note(self):
         four = [f"results/x{i}.result.json" for i in range(4)]

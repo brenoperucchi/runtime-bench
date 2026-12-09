@@ -30,7 +30,7 @@
     var items = [
       [fmt(s.results, 0), "results", fmt(s.protocols.v1, 0) + " standard-v1 · " + fmt(s.protocols.v2, 0) + " standard-v2" + (s.protocols.v3 ? " · " + fmt(s.protocols.v3, 0) + " standard-v3" : "")],
       [fmt(s.machines, 0), "machines", fmt(s.gpus, 0) + " GPU model" + (s.gpus === 1 ? "" : "s")],
-      [fmt(s.engines.length, 0), "Engine versions", eng],
+      [fmt(s.engines.length, 0), "engine versions", eng],
       [fmt(s.contributors.length, 0), "contributors", "Thank you: see who ran runtime-bench", "contributors.html"],
       [latest ? esc(String(latest.date || "").slice(0, 10)) : "–", "latest", latest ? latest.gpu + " · " + latest.engine : ""],
       [fmt(s.failed, 0), "failed runs", "listed in the Health tab"]

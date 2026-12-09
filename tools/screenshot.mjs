@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Headless Chrome screenshot through the DevTools protocol (Node 22+, no dependencies).
-//   node tools/screenshot.mjs <url> <out.png> [--width 1280] [--height 800] [--wait "table tbody tr"] [--theme light|dark] [--full] [--chrome /path/to/chrome]
+//   node tools/screenshot.mjs <url> <out.png> [--width 1280] [--height 800] [--wait "table tbody tr"] [--click "button#open"] [--theme light|dark] [--full] [--chrome /path/to/chrome]
 // It waits for the page's load event, then (with --wait) until the CSS selector matches, so pages that fill themselves
 // from a fetch are captured after the data arrives. --theme saves the page's own theme choice (localStorage) and reloads, as a visitor's click would.
 // The browser profile lives in a fixed directory that is reused; the tool never deletes anything.
@@ -16,7 +16,7 @@ const [url, out] = positional;
 if (!url || !out) { console.error("usage: screenshot.mjs <url> <out.png> [--width N] [--height N] [--wait selector] [--theme light|dark] [--full] [--chrome path]"); process.exit(2); }
 
 const width = Number(opt("width", 1280)), height = Number(opt("height", 800));
-const wait = opt("wait", ""), theme = opt("theme", "");
+const wait = opt("wait", ""), click = opt("click", ""), theme = opt("theme", "");
 const port = Number(opt("port", 9333));
 const profile = opt("profile", "/tmp/runtime-bench-screenshot-profile");
 const candidates = [opt("chrome", ""), process.env.CHROME, `${homedir()}/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome`,
@@ -65,6 +65,7 @@ try {
     if (!(await until(() => events.includes("Page.loadEventFired"), 30000))) throw new Error("page did not finish reloading");
   }
   if (wait && !(await until(() => ev(`!!document.querySelector(${JSON.stringify(wait)})`), 15000))) throw new Error(`selector never matched: ${wait}`);
+  if (click) { await ev(`document.querySelector(${JSON.stringify(click)}).click()`); await sleep(200); }       // e.g. open a dialog before the shot
   await sleep(300);                                                         // let the last paint settle
   let clip;
   if (flag("full")) {

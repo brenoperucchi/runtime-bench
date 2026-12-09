@@ -1,6 +1,6 @@
 "use strict";
 // Quick view logic: pure functions over one to three result documents (standard-v1, v2, v3), no DOM, so the page and the tests run the same code.
-// The URL is the whole state: ?ids=a,b,c&metric=decode_tps&base=<id>&all=1&theme=light|dark
+// The URL is the whole state: ?ids=a,b,c&metric=decode_tps&base=<id>&all=1&by=<contributor>&theme=light|dark
 (function (root) {
   var ID_RX = /^results\/[A-Za-z0-9._\/-]+\.result\.json$/;
   var MAX = 3, DEFAULT_METRIC = "prompt_tps";
@@ -39,7 +39,7 @@
     ids.forEach(function (id) { if (!validId(id)) errors.push("\"" + id + "\" is not a valid result id"); });
     if (ids.length > MAX) errors.push("At most " + MAX + " results can be shown at once");
     var theme = q.get("theme");
-    return { ids: ids, metric: q.get("metric") || "", base: q.get("base") || "", all: q.get("all") === "1", theme: theme === "light" || theme === "dark" ? theme : "", errors: errors };
+    return { ids: ids, metric: q.get("metric") || "", base: q.get("base") || "", all: q.get("all") === "1", by: (q.get("by") || "").trim().slice(0, 60), theme: theme === "light" || theme === "dark" ? theme : "", errors: errors };
   }
   function buildSearch(s) {
     var q = new URLSearchParams();
@@ -47,6 +47,7 @@
     if (s.metric) q.set("metric", s.metric);
     if (s.base && s.ids && s.ids.length > 1 && validId(s.base)) q.set("base", s.base);       // a local file is never part of the link
     if (s.all) q.set("all", "1");
+    if (s.by) q.set("by", s.by);
     if (s.theme === "light" || s.theme === "dark") q.set("theme", s.theme);
     var out = q.toString().replace(/%2F/g, "/").replace(/%2C/g, ",");
     return out ? "?" + out : "";
@@ -138,20 +139,71 @@
 
   // The list entry of a published row of data.json, or of a loaded document (local files and ids the index does not list).
   function entryOfRow(r) {
-    return { id: r.id, label: r.label || r.id, protocol: r.protocol ? r.protocol + (r.suite ? " · " + r.suite : "") : "unknown", date: String(r.date || "").slice(0, 10), machine: r.machine_id || r.gpu_full || "", local: false };
+    return { id: r.id, label: r.label || r.id, protocol: r.protocol ? r.protocol + (r.suite ? " · " + r.suite : "") : "unknown", date: String(r.date || "").slice(0, 10), machine: r.machine_id || r.gpu_full || "", local: false,
+      by: r.by ? String(r.by) : "", status: r.status ? String(r.status) : "", gpu: r.gpu ? String(r.gpu) : "", model: r.model ? String(r.model) : "", quant: r.quant ? String(r.quant) : "", engine: r.engine ? String(r.engine) : "" };
   }
   function entryOfDoc(id, d, fallback, local) {
-    var p = (d && d.protocol) || {}, gpus = ((d && d.machine) || {}).gpus || [];
+    var p = (d && d.protocol) || {}, gpus = ((d && d.machine) || {}).gpus || [], m = (d && d.model) || {};
     return { id: id, label: (d && d.label) ? String(d.label) : fallback, protocol: (p.id || "unknown") + (p.suite ? " · " + p.suite : ""),
-      date: String(((d && d.submission) || {}).date || "").slice(0, 10), machine: (d && d.machine && d.machine.id) || (gpus[0] && gpus[0].name ? String(gpus[0].name) : ""), local: !!local };
+      date: String(((d && d.submission) || {}).date || "").slice(0, 10), machine: (d && d.machine && d.machine.id) || (gpus[0] && gpus[0].name ? String(gpus[0].name) : ""), local: !!local,
+      by: "", status: "", gpu: gpus[0] && gpus[0].name ? String(gpus[0].name) : "", model: m.family ? String(m.family) : "", quant: m.quant ? String(m.quant) : "", engine: ((d && d.engine) || {}).version ? String((d.engine).version) : "" };
   }
-  // Every word of the query must appear in the label, protocol, date, machine or id.
-  function filterEntries(entries, query) {
-    var words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return entries.slice();
+  // "Yours": a file you loaded in this browser, or a result submitted under the contributor name you gave (compared without case).
+  function isMine(e, me) {
+    if (e.local) return true;
+    var m = String(me || "").trim().toLowerCase();
+    return !!m && !!e.by && e.by.toLowerCase() === m;
+  }
+  // Newest first. Yours come before the rest, local files first of all; the order inside each group is by date, then by name.
+  function sortEntries(entries, me) {
+    var rank = function (e) { return e.local ? 0 : isMine(e, me) ? 1 : 2; };
+    return entries.map(function (e, i) { return { e: e, i: i }; }).sort(function (a, b) {
+      var ra = rank(a.e), rb = rank(b.e);
+      if (ra !== rb) return ra - rb;
+      if (a.e.date !== b.e.date) return a.e.date < b.e.date ? 1 : -1;
+      if (a.e.label !== b.e.label) return a.e.label < b.e.label ? -1 : 1;
+      return a.i - b.i;
+    }).map(function (x) { return x.e; });
+  }
+  // What the page opens with when the address names no result: up to 3 of the newest, never a failed run.
+  // With a contributor name: that person's own, however few (no padding with other people's). Without: the newest 3 of the most complete protocol that has at least 3, else nothing.
+  var PREFER = ["standard-v3", "standard-v2 · full", "standard-v2", "standard-v1"];
+  function defaultSelection(entries, me) {
+    var ok = entries.filter(function (e) { return !e.local && e.status !== "failed"; }), pick = function (l) { return sortEntries(l, "").slice(0, MAX); };
+    var note = function (txt, l) { return { ids: pick(l).map(function (e) { return e.id; }), note: txt }; };
+    if (String(me || "").trim()) {
+      var mine = ok.filter(function (e) { return isMine(e, me); });
+      return mine.length ? note("Showing your " + Math.min(MAX, mine.length) + " newest (" + me + "). Untick to choose others.", mine) : { ids: [], note: "" };
+    }
+    for (var i = 0; i < PREFER.length; i++) {
+      var group = ok.filter(function (e) { return e.protocol === PREFER[i] || e.protocol.indexOf(PREFER[i] + " · ") === 0; });
+      if (group.length >= MAX) return note("Showing the " + MAX + " newest " + PREFER[i] + " results. Untick to choose others.", group);
+    }
+    return { ids: [], note: "" };
+  }
+  // The values of one field with how many results have each, most common first, for the filter menus.
+  function facet(entries, key) {
+    var n = {};
+    entries.forEach(function (e) { if (e[key]) n[e[key]] = (n[e[key]] || 0) + 1; });
+    return Object.keys(n).map(function (v) { return { value: v, count: n[v] }; }).sort(function (a, b) { return b.count - a.count || (a.value < b.value ? -1 : 1); });
+  }
+  // Every word of the query must appear in the label, protocol, date, machine, contributor, model, quantisation, engine or id. filters (all optional):
+  // by, gpu, model, quant, protocol, engine are exact (protocol matches the id before " · "), from and to are dates (YYYY-MM-DD, both included), mine keeps yours (needs me).
+  function filterEntries(entries, query, filters, me) {
+    var words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean), f = filters || {};
     return entries.filter(function (e) {
-      var hay = [e.label, e.protocol, e.date, e.machine, e.local ? "this browser only" : e.id].join(" ").toLowerCase();
-      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+      var hay = [e.label, e.protocol, e.date, e.machine, e.by, e.model, e.quant, e.engine, e.local ? "this browser only" : e.id].join(" ").toLowerCase();
+      if (!words.every(function (w) { return hay.indexOf(w) >= 0; })) return false;
+      if (f.by && String(e.by).toLowerCase() !== String(f.by).toLowerCase()) return false;
+      if (f.gpu && e.gpu !== f.gpu) return false;
+      if (f.model && e.model !== f.model) return false;
+      if (f.quant && e.quant !== f.quant) return false;
+      if (f.engine && e.engine !== f.engine) return false;
+      if (f.protocol && e.protocol.split(" · ")[0] !== f.protocol) return false;
+      if (f.from && (!e.date || e.date < f.from)) return false;
+      if (f.to && (!e.date || e.date > f.to)) return false;
+      if (f.mine && !isMine(e, me)) return false;
+      return true;
     });
   }
   // Tick or untick one entry. Order is kept: the first selected is the default baseline. A fourth is refused, never silently replacing another.
@@ -222,7 +274,7 @@
   var api = { ID_RX: ID_RX, MAX: MAX, DEFAULT_METRIC: DEFAULT_METRIC, SIZES: SIZES, METRICS: METRICS, BAND: BAND, validId: validId, metricDef: metricDef, parseParams: parseParams, buildSearch: buildSearch,
     speedSource: speedSource, protocolId: protocolId, mixedSources: mixedSources, mixedProtocols: mixedProtocols, valueOf: valueOf, groupsOf: groupsOf, groupLabel: groupLabel,
     availableMetrics: availableMetrics, resolveMetric: resolveMetric, resolveBase: resolveBase, change: change, delta: delta, model: model, niceTicks: niceTicks,
-    LOCAL_PREFIX: LOCAL_PREFIX, LOCAL_NOTE: LOCAL_NOTE, isLocalId: isLocalId, publishedIds: publishedIds, entryOfRow: entryOfRow, entryOfDoc: entryOfDoc, filterEntries: filterEntries,
+    LOCAL_PREFIX: LOCAL_PREFIX, LOCAL_NOTE: LOCAL_NOTE, isLocalId: isLocalId, publishedIds: publishedIds, entryOfRow: entryOfRow, entryOfDoc: entryOfDoc, isMine: isMine, defaultSelection: defaultSelection, sortEntries: sortEntries, facet: facet, filterEntries: filterEntries,
     toggleSelection: toggleSelection, inspectLocal: inspectLocal, chartScale: chartScale, fmt: fmt, fmtDelta: fmtDelta, fmtValue: fmtValue, notes: notes, problems: problems };
   root.BenchQuick = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

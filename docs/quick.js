@@ -27,8 +27,10 @@
     b.addEventListener("click", function () { state.theme = effectiveTheme() === "dark" ? "light" : "dark"; writeUrl(); applyTheme(); paint(); });
     paint(); nav.append(b);
   }
+  var isDefault = false;      // the page chose the selection itself: the address stays as it was, only the user's own clicks write ids
   function writeUrl() {
-    try { history.replaceState(null, "", location.pathname + Q.buildSearch(state)); } catch (e) { /* file:// */ }
+    var s = isDefault ? { by: state.by, theme: state.theme, all: state.all } : state;
+    try { history.replaceState(null, "", location.pathname + Q.buildSearch(s)); } catch (e) { /* file:// */ }
   }
   function status(msg) { $("status").textContent = msg || ""; }
   var label = function (d, i) { return d && d.label ? String(d.label) : "result " + (i + 1); };
@@ -43,40 +45,91 @@
     sel_.value = value; sel_.disabled = !options.length;
   }
 
-  // ---- sidebar: the list of results ----
+  // ---- sidebar and finder: the list of results ----
+  // Who "mine" means lives in the address (?by=name), so a bookmark keeps it; nothing is stored in the browser.
+  var fil = { by: "", gpu: "", model: "", quant: "", protocol: "", engine: "", from: "", to: "", mine: false, q: "" };
   function entries() {
     var list = locals.map(function (l) { return l.entry; }), seen = {};
     rows.forEach(function (r) { seen[r.id] = 1; list.push(Q.entryOfRow(r)); });
     sel.forEach(function (id) { if (!Q.isLocalId(id) && !seen[id]) list.push(Q.entryOfDoc(id, cache[id], id.replace(/^results\//, "").replace(/\.result\.json$/, ""), false)); });
     return list;
   }
+  // A choice the user makes on a default pick makes it theirs: from then on the address carries it.
+  function adopt() { if (isDefault) { isDefault = false; state.ids = Q.publishedIds(sel); $("default-note").textContent = ""; } }
   function listNote(msg) { $("sel-note").textContent = msg || ""; }
-  function renderList() {
-    var ul = $("result-list"), shown = Q.filterEntries(entries(), $("in-search").value);
+  function itemNode(e) {
+    var on = sel.indexOf(e.id) >= 0, li = el("li", null, "q-item" + (on ? " on" : "")), lab = el("label"), cb = el("input");
+    cb.type = "checkbox"; cb.checked = on; cb.setAttribute("data-id", e.id); cb.setAttribute("aria-label", "Select " + e.label);
+    cb.addEventListener("change", function () { toggle(e.id, cb.checked); });
+    var main = el("span", null, "q-itemmain"), top = el("span", null, "q-itemtop");
+    if (on) top.append(el("i", null, "q-dot b" + sel.indexOf(e.id)));
+    top.append(el("span", e.label, "q-name"));
+    var meta = el("span", null, "q-meta");
+    meta.append(el("span", e.protocol, "q-badge"));
+    if (e.local) meta.append(el("span", "this browser only", "q-badge local"));
+    else if (Q.isMine(e, state.by)) meta.append(el("span", "yours", "q-badge mine"));
+    var rest = [e.date, e.machine].filter(Boolean).join(" · ");
+    if (rest) meta.append(el("span", rest, "q-sub"));
+    main.append(top, meta); lab.append(cb, main); li.append(lab);
+    return li;
+  }
+  // Ticked results first (so they never sit below the fold), then yours, then the rest, newest first.
+  function fillList(ul, shown, emptyMsg) {
     ul.textContent = "";
+    var order = Q.sortEntries(shown, state.by), ticked = sel.map(function (id) { return order.filter(function (e) { return e.id === id; })[0]; }).filter(Boolean);
+    ticked.concat(order.filter(function (e) { return sel.indexOf(e.id) < 0; })).forEach(function (e) { ul.append(itemNode(e)); });
+    if (!shown.length) ul.append(el("li", emptyMsg, "q-empty"));
+  }
+  function renderList() {
+    var all = entries(), shown = Q.filterEntries(all, $("in-search").value, null, state.by);
     $("sel-count").textContent = sel.length + "/" + Q.MAX + " selected";
-    shown.forEach(function (e) {
-      var on = sel.indexOf(e.id) >= 0, li = el("li", null, "q-item" + (on ? " on" : "")), lab = el("label"), cb = el("input");
-      cb.type = "checkbox"; cb.checked = on; cb.setAttribute("data-id", e.id); cb.setAttribute("aria-label", "Select " + e.label);
-      cb.addEventListener("change", function () { toggle(e.id, cb.checked); });
-      var main = el("span", null, "q-itemmain"), top = el("span", null, "q-itemtop");
-      if (on) top.append(el("i", null, "q-dot b" + sel.indexOf(e.id)));
-      top.append(el("span", e.label, "q-name"));
-      var meta = el("span", null, "q-meta");
-      meta.append(el("span", e.protocol, "q-badge"));
-      if (e.local) meta.append(el("span", "this browser only", "q-badge local"));
-      var rest = [e.date, e.machine].filter(Boolean).join(" · ");
-      if (rest) meta.append(el("span", rest, "q-sub"));
-      main.append(top, meta); lab.append(cb, main); li.append(lab); ul.append(li);
-    });
-    if (!shown.length) ul.append(el("li", entries().length ? "No result matches the search." : "The list of results could not be loaded.", "q-empty"));
+    $("order-note").textContent = state.by ? "Newest first, yours (" + state.by + ") on top." : "Newest first. Open Filters to put yours on top (the link keeps your name).";
+    fillList($("result-list"), shown, all.length ? "No result matches the search." : "The list of results could not be loaded.");
     var anyLocal = sel.some(Q.isLocalId);
     $("local-note").hidden = !anyLocal; $("local-note").textContent = anyLocal ? Q.LOCAL_NOTE : "";
+    renderFinder();
+  }
+  var FACETS = [["f-by", "by", "Anyone"], ["f-gpu", "gpu", "Any GPU"], ["f-model", "model", "Any model"], ["f-quant", "quant", "Any quantisation"], ["f-engine", "engine", "Any version"]];
+  function protocolFacet(all) {
+    var n = {}; all.forEach(function (e) { var k = e.protocol.split(" · ")[0]; n[k] = (n[k] || 0) + 1; });
+    return Object.keys(n).map(function (v) { return { value: v, count: n[v] }; }).sort(function (a, b) { return b.count - a.count; });
+  }
+  function fillFacet(id, values, any, current) {
+    var s = $(id), opts = [["", any]].concat(values.map(function (f) { return [f.value, f.value + " (" + f.count + ")"]; }));
+    setSelect(s, opts, values.some(function (f) { return f.value === current; }) ? current : "");
+    s.disabled = false;
+  }
+  function renderFinder() {
+    var all = entries();
+    FACETS.forEach(function (f) { fillFacet(f[0], Q.facet(all, f[1]), f[2], fil[f[1]]); });
+    fillFacet("f-protocol", protocolFacet(all), "Any protocol", fil.protocol);
+    var shown = Q.filterEntries(all, fil.q, fil, state.by);
+    $("finder-count").textContent = shown.length + " of " + all.length + " results · " + sel.length + "/" + Q.MAX + " selected";
+    fillList($("finder-list"), shown, all.length ? "No result matches these filters." : "The list of results could not be loaded.");
+  }
+  function readFinder() {
+    fil.q = $("f-search").value;
+    FACETS.concat([["f-protocol", "protocol"]]).forEach(function (f) { fil[f[1]] = $(f[0]).value; });
+    fil.from = $("f-from").value; fil.to = $("f-to").value; fil.mine = $("f-mine").checked;
+    renderFinder();
+  }
+  function setMe() {
+    state.by = $("f-me").value.trim().slice(0, 60); writeUrl(); renderList();
+  }
+  function openFinder() {
+    $("f-me").value = state.by || ""; renderFinder();
+    var d = $("finder");
+    if (typeof d.showModal === "function") { if (!d.open) d.showModal(); } else d.setAttribute("open", "");
+  }
+  function closeFinder() { var d = $("finder"); if (typeof d.close === "function") d.close(); else d.removeAttribute("open"); }
+  function resetFilters() {
+    fil = { by: "", gpu: "", model: "", quant: "", protocol: "", engine: "", from: "", to: "", mine: false, q: "" };
+    ["f-search", "f-from", "f-to"].forEach(function (id) { $(id).value = ""; }); $("f-mine").checked = false; renderFinder();
   }
   function toggle(id, on) {
     var r = Q.toggleSelection(sel, id, on);
-    if (r.refused) { listNote("Three results at most. Untick one first."); renderList(); return; }
-    listNote("");
+    if (r.refused) { listNote("Three results at most. Untick one first."); $("finder-note").textContent = "Three results at most. Untick one first."; renderList(); return; }
+    listNote(""); $("finder-note").textContent = ""; isDefault = false; $("default-note").textContent = "";
     sel = r.sel; state.errors = []; state.ids = Q.publishedIds(sel);
     renderList(); redraw();
   }
@@ -273,10 +326,16 @@
     return files.reduce(function (p, f) { return p.then(function () { return readOne(f).then(function (r) { statuses.unshift(r); }); }); }, Promise.resolve()).then(function () { showStatuses(); renderList(); });
   }
 
-  $("in-metric").addEventListener("change", function () { state.metric = $("in-metric").value; refresh(); });
-  $("in-base").addEventListener("change", function () { state.base = $("in-base").value; refresh(); });
-  $("in-shared").addEventListener("change", function () { state.all = !$("in-shared").checked; refresh(); });
+  $("in-metric").addEventListener("change", function () { adopt(); state.metric = $("in-metric").value; refresh(); });
+  $("in-base").addEventListener("change", function () { adopt(); state.base = $("in-base").value; refresh(); });
+  $("in-shared").addEventListener("change", function () { adopt(); state.all = !$("in-shared").checked; refresh(); });
   $("in-search").addEventListener("input", renderList);
+  $("open-finder").addEventListener("click", openFinder);
+  $("finder-close").addEventListener("click", closeFinder);
+  $("f-reset").addEventListener("click", resetFilters);
+  $("f-me").addEventListener("input", setMe);
+  ["f-search", "f-from", "f-to"].forEach(function (id) { $(id).addEventListener("input", readFinder); });
+  ["f-mine", "f-by", "f-gpu", "f-model", "f-quant", "f-protocol", "f-engine", "f-from", "f-to"].forEach(function (id) { $(id).addEventListener("change", readFinder); });
   $("pick").addEventListener("click", function () { $("file").click(); });
   $("file").addEventListener("change", function () { var f = $("file").files; loadFiles(f).then(function () { try { $("file").value = ""; } catch (e) { /* kept */ } }); });
   var drop = $("drop");
@@ -286,6 +345,12 @@
   applyTheme();
   themeButton();
   renderList();
-  fetchJson("data.json").then(function (d) { rows = Array.isArray(d.results) ? d.results : []; }, function () { rows = []; }).then(function () { renderList(); });
+  fetchJson("data.json").then(function (d) { rows = Array.isArray(d.results) ? d.results : []; }, function () { rows = []; }).then(function () {
+    if (!sel.length && !state.errors.length) {       // nothing asked for in the address: open with a sensible pick instead of an empty page
+      var d = Q.defaultSelection(entries(), state.by);
+      if (d.ids.length) { sel = d.ids; isDefault = true; state.ids = []; $("default-note").textContent = d.note; redraw(); }
+    }
+    renderList();
+  });
   redraw();
 })();

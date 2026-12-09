@@ -26,7 +26,12 @@
     <aside class="q-side" aria-label="Results">
       <section class="q-card">
         <div class="q-sidehead"><h2>Results</h2><span id="sel-count" class="q-count">0/3 selected</span></div>
-        <input type="search" id="in-search" placeholder="Search results" aria-label="Search results" spellcheck="false" autocomplete="off">
+        <div class="q-searchrow">
+          <input type="search" id="in-search" placeholder="Search results" aria-label="Search results" spellcheck="false" autocomplete="off">
+          <button type="button" id="open-finder" class="q-btn ghost" aria-haspopup="dialog">Filters</button>
+        </div>
+        <p class="q-inline" id="order-note"></p>
+        <p class="q-inline" id="default-note"></p>
         <p class="q-inline" id="sel-note" role="status"></p>
         <ul class="q-list" id="result-list"></ul>
       </section>
@@ -62,6 +67,26 @@
     </div>
   </div>
 </main>
+<dialog id="finder" class="q-finder" aria-labelledby="finder-title">
+  <div class="q-finderhead"><h2 id="finder-title">Find results</h2><span id="finder-count" class="q-count"></span><button type="button" id="finder-close" class="q-btn ghost">Done</button></div>
+  <div class="q-finderbody">
+    <div class="q-filters">
+      <label class="q-wide">Search <input type="search" id="f-search" placeholder="Name, machine, model, engine..." spellcheck="false" autocomplete="off"></label>
+      <label class="q-wide">Your GitHub name <input type="text" id="f-me" placeholder="shown first when it matches Submitted by" spellcheck="false" autocomplete="off" maxlength="60"></label>
+      <label class="q-check q-wide"><input type="checkbox" id="f-mine"> Only mine (your name above, and files loaded here)</label>
+      <label>Submitted by <select id="f-by"></select></label>
+      <label>GPU <select id="f-gpu"></select></label>
+      <label>Model <select id="f-model"></select></label>
+      <label>Quantisation <select id="f-quant"></select></label>
+      <label>Protocol <select id="f-protocol"></select></label>
+      <label>Engine version <select id="f-engine"></select></label>
+      <label>From <input type="date" id="f-from"></label>
+      <label>To <input type="date" id="f-to"></label>
+      <button type="button" id="f-reset" class="q-btn ghost q-wide">Clear filters</button>
+    </div>
+    <div class="q-findlist"><p class="q-inline" id="finder-note" role="status"></p><ul class="q-list" id="finder-list"></ul></div>
+  </div>
+</dialog>
 <footer class="wrap">
   <p>Everything on this page is read from result files in <code>results/</code> that passed the public validator.</p>
   <p>Idea and first version by dshein-alt (issue 32); this page is a rewrite on the site's own data.</p>
