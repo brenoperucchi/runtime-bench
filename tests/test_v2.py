@@ -11,8 +11,8 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from strata_bench import core, schema, validate
-from strata_bench.__main__ import main
+from runtime_bench import core, schema, validate
+from runtime_bench.__main__ import main
 from tests import test_core as TC
 from tests.test_core import CFG, Fake
 

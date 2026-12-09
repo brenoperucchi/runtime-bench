@@ -27,7 +27,7 @@ Both must be short names: letters, digits, `.`, `_` and `-`, up to 39 characters
 ## 4. Run
 
 ```
-python3 -m strata_bench run \
+python3 -m runtime_bench run \
   --base http://127.0.0.1:18299 \
   --config /path/to/yourmodel.json \
   --origin setup-default \
@@ -48,7 +48,7 @@ python3 -m strata_bench run \
 `standard-v2` measures more than speeds: the time to the first token, a five-turn agent conversation with the prompt cache on, and several clients at once. Run it in addition to v1, on the same server and config, so the two results describe the same setup. Your v1 results stay valid and v2 results sit beside them on the dashboard, but a v2 result is compared only with other v2 results.
 
 ```
-python3 -m strata_bench run --protocol standard-v2 --base http://127.0.0.1:18299 --config /path/to/yourmodel.json \
+python3 -m runtime_bench run --protocol standard-v2 --base http://127.0.0.1:18299 --config /path/to/yourmodel.json \
   --origin setup-default --label myrig-0142-default-v2 --out results/ --identity my-identity.json
 ```
 
@@ -63,7 +63,7 @@ The result is saved after every call. Exit codes: `0` done, `2` refused before m
 ## 5. Check it
 
 ```
-python3 -m strata_bench validate results/*.result.json
+python3 -m runtime_bench validate results/*.result.json
 ```
 
 The validator is the same gate the dashboard uses. It rejects anything outside the public schema and any value that looks like a local path, a private network address or hostname, or a secret, and any string over 200 characters. It is a filter, not a proof that a free-text field is harmless: read the file once before you share it, and keep the label and the identity file to plain names.

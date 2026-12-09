@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes docs/schema.json: the public schema and the export-gate constants as DATA, so the browser and the upload worker run the SAME rules as strata_bench.validate.
+"""Writes docs/schema.json: the public schema and the export-gate constants as DATA, so the browser and the upload worker run the SAME rules as runtime_bench.validate.
 The JavaScript validator (docs/validator.js) is a thin interpreter of this file; tests/test_js_validator.py checks that it returns exactly the problems the Python validator returns.
 
   python3 tools/build_validator_data.py           write docs/schema.json
@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from strata_bench import core, schema, validate  # noqa: E402
+from runtime_bench import core, schema, validate  # noqa: E402
 
 
 def spec(s):

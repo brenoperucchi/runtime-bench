@@ -9,8 +9,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from strata_bench import core, schema, validate
-from strata_bench.__main__ import main
+from runtime_bench import core, schema, validate
+from runtime_bench.__main__ import main
 
 ROOT = Path(__file__).resolve().parent.parent
 

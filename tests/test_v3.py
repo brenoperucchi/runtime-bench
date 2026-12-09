@@ -2,7 +2,7 @@
 import copy
 import unittest
 
-from strata_bench import core, schema, validate
+from runtime_bench import core, schema, validate
 from tests.test_v2 import V2Run
 
 CASES_SHA = "ab" * 32

@@ -2,7 +2,7 @@ name: site
 on:
   push:
     branches: [main]
-    paths: ["results/**", "tools/**", "strata_bench/**"]
+    paths: ["results/**", "tools/**", "runtime_bench/**"]
 permissions:
   contents: write
 jobs:

@@ -1,4 +1,4 @@
-"""docs/validator.js (browser + upload worker) must return EXACTLY the problems strata_bench.validate returns, on real results and on every kind of tampering."""
+"""docs/validator.js (browser + upload worker) must return EXACTLY the problems runtime_bench.validate returns, on real results and on every kind of tampering."""
 import copy
 import json
 import shutil
@@ -8,7 +8,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from strata_bench import core, schema, validate
+from runtime_bench import core, schema, validate
 from tests import test_core as TC
 from tests.test_v3 import skip_needle, skip_quality, to_stream, v3_from
 

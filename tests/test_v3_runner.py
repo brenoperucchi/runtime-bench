@@ -10,8 +10,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from strata_bench import core, schema, validate
-from strata_bench.__main__ import main
+from runtime_bench import core, schema, validate
+from runtime_bench.__main__ import main
 from tests.test_core import CFG, MODEL
 
 CODE = re.compile(r"Vault access code (\d) of 3: (VAULT-\d{5})")

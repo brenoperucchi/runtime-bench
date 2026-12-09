@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes the standard-v2 `agent` prompt files into strata_bench/prompts/ and prints their SHA-256 sums.
+"""Writes the standard-v2 `agent` prompt files into runtime_bench/prompts/ and prints their SHA-256 sums.
 
 The five documents are fixed slices of the public xlong.txt (a source file of the Strata engine), cut at line boundaries; the system text, the tool
-definitions and the five questions are written for this project. The files are committed and pinned by hash in strata_bench/schema.py: this script
+definitions and the five questions are written for this project. The files are committed and pinned by hash in runtime_bench/schema.py: this script
 only records how they were made, and `--check` verifies that the committed files are exactly what it produces.
 
   python3 tools/make_agent_prompts.py            write the files and print the sums
@@ -14,7 +14,7 @@ import json
 import sys
 from pathlib import Path
 
-PROMPTS = Path(__file__).resolve().parent.parent / "strata_bench" / "prompts"
+PROMPTS = Path(__file__).resolve().parent.parent / "runtime_bench" / "prompts"
 DOC_CHARS = 7000                                   # about 2,000 tokens of C++ per document
 DOC_STARTS = (3000, 22000, 41000, 60000, 79000)    # character offsets into xlong.txt, moved forward to the next line start
 

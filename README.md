@@ -28,9 +28,9 @@ runtime-bench is an independent project. It is not part of any of the runtimes i
 You need Python 3.10 or newer (standard library only) and a running server.
 
 ```
-python3 -m strata_bench run --base http://127.0.0.1:18299 --config yourmodel.json \
+python3 -m runtime_bench run --base http://127.0.0.1:18299 --config yourmodel.json \
     --origin setup-default --label myrig-0142-default --out results/ --identity my-identity.json
-python3 -m strata_bench validate results/*.result.json
+python3 -m runtime_bench validate results/*.result.json
 ```
 
 Add `--protocol standard-v2` to also measure the time to the first token, a five-turn agent session with the prompt cache on, and 2, 4 and 8 clients at once (`--suite quick`, `standard` or `full`). The guide has the details.
@@ -43,7 +43,7 @@ Then send the file with the [upload page](https://brenoperucchi.github.io/runtim
 - It saves after every call. A run that stops early keeps what it measured: exit 3, with status `failed` when the server failed (crash, out of memory, degenerate output, hang, 5xx) or `incomplete` for anything else, such as Ctrl+C. Only `ok`, `warnings` and `failed` results can be published.
 - `--origin` is `setup-default` (the config the release's setup writes) or `custom-N`. The config's `args` and `env` are stored with paths replaced by roles (`<pack>`, `<native>`, ...) and hashed into `config_id`.
 - Nobody picks sizes. `standard-v1` always measures `probe`, `medium`, `long` and `xlong`; `standard-v2` runs one of the suites `quick`, `standard` or `full`. Results are only comparable when everybody measured the same things, so the validator, CI, the upload page and the Worker reject a result whose sizes are not exactly those of its profile. A closed list of fifteen results measured before this rule (`validate.LEGACY`) keeps its place and is marked legacy; it does not grow.
-- Protocol `standard-v1`: prompts in `strata_bench/prompts` (hashes in `SHA256SUMS`), temperature 0, seed 42, 256-token cap, 1 warm-up and 3 measured runs, a constant first line per (size, run). The probes use a fixed system prompt and 30 one-token calls, the first 2 skipped.
+- Protocol `standard-v1`: prompts in `runtime_bench/prompts` (hashes in `SHA256SUMS`), temperature 0, seed 42, 256-token cap, 1 warm-up and 3 measured runs, a constant first line per (size, run). The probes use a fixed system prompt and 30 one-token calls, the first 2 skipped.
 - Protocol `standard-v2` (`--protocol standard-v2`): the same texts, streamed, plus the time to the first token, a short chat, a five-turn agent session with the prompt cache, and several clients at once, in the suites `quick`, `standard` and `full`. The two protocols are described in [docs/PROTOCOL.md](docs/PROTOCOL.md); v1 stays the default.
 - `gprobe` (part of the `full` suite of `standard-v2`): 30 calls at each of about 150, 300 and 450 tokens shaped like an agent's classifier request. It measures the prompt path below the 1024-token streamed walk of some engines, which the line probes barely touch. Results go to `sizes.gprobe150/300/450`.
 - The top level keeps flat `label`, `build_info`, `model_path` (file name only) and `n_ctx`, and `sizes{}` keeps the `prompt_tps`, `decode_tps` and `prompt_ms` medians that existing dashboards read.
@@ -57,4 +57,4 @@ python3 tools/build_site.py          # rebuild docs/data.json from results/ (CI 
 
 The page in `docs/` is static: plain HTML, CSS and JavaScript reading `docs/data.json`, served by GitHub Pages from `main` and `/docs`.
 
-The prompts are excerpts of the Strata source (https://github.com/Niko1221/Strata, MIT); see `strata_bench/prompts/README.md` for how each one was cut.
+The prompts are excerpts of the Strata source (https://github.com/Niko1221/Strata, MIT); see `runtime_bench/prompts/README.md` for how each one was cut.

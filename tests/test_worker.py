@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from strata_bench import validate
+from runtime_bench import validate
 
 ROOT = Path(__file__).resolve().parent.parent
 NODE = shutil.which("node")

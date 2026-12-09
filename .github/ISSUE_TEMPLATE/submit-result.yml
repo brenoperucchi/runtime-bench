@@ -1,12 +1,12 @@
 name: Submit a result
-description: Send a result.json from `python3 -m strata_bench run` without opening a pull request
+description: Send a result.json from `python3 -m runtime_bench run` without opening a pull request
 title: "Result: "
 labels: ["result"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for measuring. Before you send it, run `python3 -m strata_bench validate FILE.result.json` and make sure it says OK. The file becomes public.
+        Thanks for measuring. Before you send it, run `python3 -m runtime_bench validate FILE.result.json` and make sure it says OK. The file becomes public.
         Only the `*.result.json` file is needed. [How to run the benchmark](https://github.com/brenoperucchi/runtime-bench/blob/main/docs/SUBMIT.md).
   - type: textarea
     id: file

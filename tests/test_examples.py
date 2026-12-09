@@ -6,7 +6,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from strata_bench import core, validate
+from runtime_bench import core, validate
 from tests import test_core as TC
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +35,7 @@ class Examples(unittest.TestCase):
             self.assertNotIn("--sizes", (ROOT / doc).read_text(), doc)
         import subprocess
         import sys
-        h = subprocess.run([sys.executable, "-m", "strata_bench", "run", "--help"], capture_output=True, text=True, cwd=ROOT).stdout
+        h = subprocess.run([sys.executable, "-m", "runtime_bench", "run", "--help"], capture_output=True, text=True, cwd=ROOT).stdout
         for flag in ("--base", "--config", "--origin", "--label", "--out", "--identity", "--api-key", "--protocol", "--suite"):
             self.assertIn(flag, h)
         self.assertNotIn("--sizes", h)

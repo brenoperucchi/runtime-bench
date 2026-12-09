@@ -18,7 +18,7 @@ function render(doc, probs) {
     const ul = el("ul", undefined, "problems");
     probs.slice(0, 20).forEach((p) => ul.append(el("li", p)));
     if (probs.length > 20) ul.append(el("li", `and ${probs.length - 20} more`));
-    box.append(ul, el("p", "Fix the cause and run the validator locally (python3 -m strata_bench validate FILE) before trying again.", "hint"));
+    box.append(ul, el("p", "Fix the cause and run the validator locally (python3 -m runtime_bench validate FILE) before trying again.", "hint"));
     return;
   }
   box.append(el("h2", doc.validity.status === "failed" ? "Valid: a failed run, it goes to the health view" : "Valid: this file can be published"));

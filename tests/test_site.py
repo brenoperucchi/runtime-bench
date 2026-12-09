@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 import build_site  # noqa: E402
-from strata_bench import core, schema, validate  # noqa: E402
+from runtime_bench import core, schema, validate  # noqa: E402
 from tests import test_core as TC  # noqa: E402
 from tests import test_v3_runner as V3  # noqa: E402
 

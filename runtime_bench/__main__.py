@@ -1,9 +1,9 @@
 """runtime-bench command line.
 
-  python3 -m strata_bench run --base URL --config RUN-CONFIG.json --origin setup-default|custom-N
+  python3 -m runtime_bench run --base URL --config RUN-CONFIG.json --origin setup-default|custom-N
                               --label LABEL --out DIR [--protocol standard-v1|standard-v2|standard-v3 [--suite quick|standard|full|decide]]
                               [--identity IDENTITY.json] [--quality-result QUALITY.json]
-  python3 -m strata_bench validate RESULT.json [...]
+  python3 -m runtime_bench validate RESULT.json [...]
 
 Nobody picks the sizes: standard-v1 measures probe, medium, long and xlong; standard-v2 runs one of the suites quick, standard or full; standard-v3 runs the decide suite (chat, medium, long, the needle block, and the quality block imported from an llm-bench file). Results are only comparable when everybody measured the same things.
 
@@ -20,7 +20,7 @@ from . import VERSION, core, schema, validate
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(prog="strata_bench", description=__doc__,
+    p = argparse.ArgumentParser(prog="runtime_bench", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--version", action="version", version=VERSION)
     sub = p.add_subparsers(dest="cmd", required=True)

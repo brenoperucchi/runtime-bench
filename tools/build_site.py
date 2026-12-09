@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds docs/data.json, the only data file of the dashboard, from results/**/*.result.json.
 
-Every result must pass the public-export gate (strata_bench.validate); one that does not stops the build, so nothing unvalidated can reach the page.
+Every result must pass the public-export gate (runtime_bench.validate); one that does not stops the build, so nothing unvalidated can reach the page.
 Only whitelisted fields are copied. The output is deterministic (no timestamps), so CI can check that the committed file is current:
 
   python3 tools/build_site.py            write docs/data.json
@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from strata_bench import schema, validate  # noqa: E402
+from runtime_bench import schema, validate  # noqa: E402
 
 SIZE_ORDER = ("short", "medium", "long", "xlong", "chat", "probe", "gprobe150", "gprobe300", "gprobe450")
 
