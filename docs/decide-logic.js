@@ -5,7 +5,7 @@
   var ID_RX = /^results\/[A-Za-z0-9._\/-]+\.result\.json$/;
   var SIZES = ["chat", "medium", "long"];
   var DEFAULT_FLOOR = 100, DEFAULT_X = 5, Z = 1.96;
-  var SB = root.StrataScoreboard || (typeof require !== "undefined" ? require("./scoreboard.js") : null);
+  var SB = root.BenchScoreboard || (typeof require !== "undefined" ? require("./scoreboard.js") : null);
   var BAND = SB ? SB.BAND : { prompt: 5, decode: 10, latency: 10 };      // the dashboard's own noise bands
 
   var isNum = function (v) { return typeof v === "number" && isFinite(v); };
@@ -153,6 +153,6 @@
 
   var api = { ID_RX: ID_RX, SIZES: SIZES, DEFAULT_FLOOR: DEFAULT_FLOOR, DEFAULT_X: DEFAULT_X, BAND: BAND, validId: validId, parseParams: parseParams, buildSearch: buildSearch,
     wilson: wilson, change: change, speedRows: speedRows, floorCheck: floorCheck, needleOf: needleOf, qualityOf: qualityOf, warnings: warnings, identity: identity, decide: decide };
-  root.StrataDecide = api;
+  root.BenchDecide = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);

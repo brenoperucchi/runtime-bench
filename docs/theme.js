@@ -1,6 +1,6 @@
 // Light is the default. The viewer can switch to dark; the choice is remembered in this browser only.
 (function () {
-  var KEY = "strata-bench-theme", root = document.documentElement;
+  var KEY = "runtime-bench-theme", root = document.documentElement;
   function read() { try { return localStorage.getItem(KEY) === "dark" ? "dark" : "light"; } catch (e) { return "light"; } }
   function save(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* storage blocked: the choice lasts for this page view */ } }
   root.dataset.theme = read();

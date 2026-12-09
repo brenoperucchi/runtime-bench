@@ -18,7 +18,7 @@ if (!url || !out) { console.error("usage: screenshot.mjs <url> <out.png> [--widt
 const width = Number(opt("width", 1280)), height = Number(opt("height", 800));
 const wait = opt("wait", ""), theme = opt("theme", "");
 const port = Number(opt("port", 9333));
-const profile = opt("profile", "/tmp/strata-bench-screenshot-profile");
+const profile = opt("profile", "/tmp/runtime-bench-screenshot-profile");
 const candidates = [opt("chrome", ""), process.env.CHROME, `${homedir()}/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome`,
   "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].filter(Boolean);
 const chrome = candidates.find((p) => existsSync(p));
@@ -59,7 +59,7 @@ try {
   await send("Page.navigate", { url });
   if (!(await until(() => events.includes("Page.loadEventFired"), 30000))) throw new Error("page did not finish loading");
   if (theme) {                                                              // save the choice, then reload so the page builds itself in that theme
-    await ev(`try { localStorage.setItem("strata-bench-theme", ${JSON.stringify(theme)}); } catch (e) {}`);
+    await ev(`try { localStorage.setItem("runtime-bench-theme", ${JSON.stringify(theme)}); } catch (e) {}`);
     events.length = 0;
     await send("Page.reload");
     if (!(await until(() => events.includes("Page.loadEventFired"), 30000))) throw new Error("page did not finish reloading");

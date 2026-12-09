@@ -2,7 +2,7 @@
 // The overview at the top of the dashboard: summary strip, speed map, same-machine changes, same-model comparison.
 // Everything is returned as HTML text; every value that comes from a result file goes through esc() or fmt() first.
 (function (root) {
-  var I = root.StrataInsights || (typeof require !== "undefined" ? require("./insights.js") : null);
+  var I = root.BenchInsights || (typeof require !== "undefined" ? require("./insights.js") : null);
   var esc = function (s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var fmt = function (v, d) { return v === null || v === undefined ? "–" : (typeof v === "number" && isFinite(v) ? v.toLocaleString(undefined, { maximumFractionDigits: d === undefined ? 1 : d }) : esc(v)); };
   var PALETTE = 6;
@@ -30,8 +30,8 @@
     var items = [
       [fmt(s.results, 0), "results", fmt(s.protocols.v1, 0) + " standard-v1 · " + fmt(s.protocols.v2, 0) + " standard-v2" + (s.protocols.v3 ? " · " + fmt(s.protocols.v3, 0) + " standard-v3" : "")],
       [fmt(s.machines, 0), "machines", fmt(s.gpus, 0) + " GPU model" + (s.gpus === 1 ? "" : "s")],
-      [fmt(s.engines.length, 0), "Strata versions", eng],
-      [fmt(s.contributors.length, 0), "contributors", "Thank you: see who ran strata-bench", "contributors.html"],
+      [fmt(s.engines.length, 0), "Engine versions", eng],
+      [fmt(s.contributors.length, 0), "contributors", "Thank you: see who ran runtime-bench", "contributors.html"],
       [latest ? esc(String(latest.date || "").slice(0, 10)) : "–", "latest", latest ? latest.gpu + " · " + latest.engine : ""],
       [fmt(s.failed, 0), "failed runs", "listed in the Health tab"]
     ];
@@ -247,6 +247,6 @@
   }
 
   var api = { kpi: kpi, speedMap: speedMap, fit: fit, zoomAt: zoomAt, pairs: pairs, sameModel: sameModel, machines: machines };
-  root.StrataOverview = api;
+  root.BenchOverview = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);

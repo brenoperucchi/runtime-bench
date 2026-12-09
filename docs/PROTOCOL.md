@@ -1,4 +1,4 @@
-# strata-bench protocols
+# runtime-bench protocols
 
 What the runner sends and records, so results can be compared and challenged. There are three protocols. A result says which one it follows in `protocol.id`, and the dashboard shows it.
 
@@ -114,7 +114,7 @@ A block the server cannot run is skipped with its closed reason and still listed
 ### Notes on measuring
 
 - **The stream reader** follows SSE framing: a blank line ends an event and an event may span several `data:` lines. A connection that ends inside an event, or after only keep-alive comments, counts as a crash unless the stream already finished with its closing `timings` (Strata sends a keep-alive for every line of prompt processing, so a server that dies while reading the prompt looks like this). An event that is complete but not JSON, or a 200 answer whose content type is not `text/event-stream` and that carried no event, leaves the result `incomplete`.
-- **`cache_prompt`** is sent as documented, but a server may ignore it (Strata does). What keeps a request from reading another's cache is its own first line (`[strata-bench ...]`), which differs per request, per session and per client.
+- **`cache_prompt`** is sent as documented, but a server may ignore it (Strata does, for one). What keeps a request from reading another's cache is its own first line (`[strata-bench ...]`), which differs per request, per session and per client.
 - **`reread_tokens` and `hit_pct`** compare each turn with the tokens the server had already seen. If the server's chat template renders an old answer differently from how it generated it (for example without an empty thinking block), that difference is counted as read again even when the cache worked. Compare it with the previous turn's `predicted_n` before blaming the cache.
 - **Percentiles** are nearest rank over all measured requests of that N: with N = 2 and 2 rounds there are 4 samples, so p95 is the largest.
 

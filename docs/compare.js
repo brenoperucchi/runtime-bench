@@ -128,7 +128,7 @@
 
   // "Who won more measures?": the count comes from scoreboard.js; this only draws it. Everything from the files goes through textContent.
   function board(docs) {
-    var box = $("scoreboard"), S = window.StrataScoreboard, res = S ? S.compute(docs) : null;
+    var box = $("scoreboard"), S = window.BenchScoreboard, res = S ? S.compute(docs) : null;
     box.textContent = "";
     if (!res) { box.hidden = true; return; }
     box.hidden = false;
@@ -188,7 +188,7 @@
   Promise.all(ids.map(function (id) { return fetch(id, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); })).then(function (docs) {
     $("subtitle").textContent = docs.length + (docs.length === 1 ? " result" : " results") + ", one column each.";
     $("legend").hidden = false; $("diff-toggle").hidden = docs.length < 2;
-    document.title = "Compare " + docs.map(function (d) { return d.label || "result"; }).join(" vs ") + " · strata-bench";
+    document.title = "Compare " + docs.map(function (d) { return d.label || "result"; }).join(" vs ") + " · runtime-bench";
     try { $("only-diff").checked = new URLSearchParams(location.search).get("diff") === "1"; } catch (e) { /* no URL support */ }
     verdict(docs); board(docs); build(docs, ids);
     $("only-diff").addEventListener("change", function () {

@@ -227,6 +227,6 @@
   }
 
   var api = { buildOf: buildOf, kindOf: kindOf, METRICS: METRICS, PROBE_METRICS: PROBE_METRICS, metricsOf: metricsOf, MIN_MACHINES: MIN_MACHINES, machineKeys: machineKeys, engineCmp: engineCmp, pairs: pairs, transitionSupport: transitionSupport, releases: releases, sameModel: sameModel, speedPoints: speedPoints, summary: summary };
-  root.StrataInsights = api;
+  root.BenchInsights = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);

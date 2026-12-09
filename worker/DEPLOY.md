@@ -6,7 +6,7 @@ The Worker receives a `result.json` from the upload page, validates it with the 
 
 1. **Turnstile widget** (Cloudflare dashboard, Turnstile): hostname `brenoperucchi.github.io`, mode Managed. The public site key goes in `docs/config.js` (`turnstileSiteKey`). The secret key is only used in step 4.
 2. **Cloudflare login**: `cd worker && npx wrangler login`.
-3. **GitHub token**: fine-grained personal access token, repository access limited to `brenoperucchi/strata-bench`, permissions Contents and Pull requests set to read and write. Nothing else.
+3. **GitHub token**: fine-grained personal access token, repository access limited to `brenoperucchi/runtime-bench`, permissions Contents and Pull requests set to read and write. Nothing else.
 4. **Secrets** (you type or paste the value at the prompt; it is never stored in the repo):
 
    ```
@@ -14,7 +14,7 @@ The Worker receives a `result.json` from the upload page, validates it with the 
    npx wrangler secret put TURNSTILE_SECRET
    ```
 
-5. **Deploy**: `npx wrangler deploy`. It prints the Worker URL (`https://strata-bench-submit.<account>.workers.dev`).
+5. **Deploy**: `npx wrangler deploy`. It prints the Worker URL (`https://runtime-bench-submit.<account>.workers.dev`).
 6. Put that URL in `docs/config.js` (`workerUrl`), commit and push. GitHub Pages republishes the page with the one-click upload enabled.
 
 ## Checks

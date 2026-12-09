@@ -1,4 +1,4 @@
-"""strata-bench core: measures a running Strata server with the public prompts and writes one result.json."""
+"""runtime-bench core: measures a running inference server with the public prompts and writes one result.json."""
 
 VERSION = "0.3.1"
 SCHEMA = "strata-bench/v1"

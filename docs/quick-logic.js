@@ -6,7 +6,7 @@
   var MAX = 3, DEFAULT_METRIC = "prompt_tps";
   var SIZES = ["probe", "chat", "short", "medium", "long", "xlong", "gprobe150", "gprobe300", "gprobe450"];
   var CLIENT_COUNTS = [2, 4, 8];
-  var SB = root.StrataScoreboard || (typeof require !== "undefined" ? require("./scoreboard.js") : null);
+  var SB = root.BenchScoreboard || (typeof require !== "undefined" ? require("./scoreboard.js") : null);
   var BAND = SB ? SB.BAND : { prompt: 5, decode: 10, latency: 10, load: 10 };       // the dashboard's own noise bands
   var HIT_POINTS = 2;
 
@@ -170,6 +170,6 @@
     speedSource: speedSource, protocolId: protocolId, mixedSources: mixedSources, mixedProtocols: mixedProtocols, valueOf: valueOf, groupsOf: groupsOf, groupLabel: groupLabel,
     availableMetrics: availableMetrics, resolveMetric: resolveMetric, resolveBase: resolveBase, change: change, delta: delta, model: model, niceTicks: niceTicks,
     fmt: fmt, fmtDelta: fmtDelta, fmtValue: fmtValue, notes: notes, problems: problems };
-  root.StrataQuick = api;
+  root.BenchQuick = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);

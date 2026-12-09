@@ -1,7 +1,7 @@
 "use strict";
 // Quick view page: draws what quick-logic.js computes. The URL is the whole state (?ids=&metric=&base=&all=&theme=); everything from the files goes through textContent or SVG attributes.
 (function () {
-  var Q = window.StrataQuick, SVGNS = "http://www.w3.org/2000/svg";
+  var Q = window.BenchQuick, SVGNS = "http://www.w3.org/2000/svg";
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = String(text); if (cls) e.className = cls; return e; }
   function svg(tag, attrs, text) {
@@ -159,7 +159,7 @@
     status("");
     var m = Q.model(docs, state.ids, def, state.base);
     chart(m); table(m);
-    document.title = "Quick view " + docs.map(label).join(" vs ") + " · strata-bench";
+    document.title = "Quick view " + docs.map(label).join(" vs ") + " · runtime-bench";
   }
 
   function fetchDoc(id) { return fetch(id, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }

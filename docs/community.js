@@ -1,6 +1,6 @@
 "use strict";
-// The "Strata reports" page: the community reports of the Strata repository, read into community.json by tools/import_strata_reports.py.
-// They were measured with other prompts than strata-bench's, so they are listed apart and never ranked with the results.
+// The "Community reports" page: the community reports of the Strata repository, read into community.json by tools/import_strata_reports.py.
+// They were measured with other prompts than runtime-bench's, so they are listed apart and never ranked with the results.
 // Pure functions that return HTML text; every value that comes from the file goes through esc() or fmt() first.
 (function (root) {
   var esc = function (s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
@@ -20,7 +20,7 @@
   // Only the columns most reports fill. The short chat, the 16K prompt and HumanEval are in community.json but only one or two reports state them, so a column would be empty.
   var COLUMNS = [
     { key: "date", label: "Date", get: function (r) { return r.date || ""; } },
-    { key: "strata", label: "Strata", get: function (r) { return r.strata || ""; }, title: "The Strata version the report says it ran" },
+    { key: "strata", label: "Engine", get: function (r) { return r.strata || ""; }, title: "The engine version the report says it ran" },
     { key: "cpu", label: "CPU", get: function (r) { return r.cpu || ""; } },
     { key: "ram", label: "RAM", get: function (r) { return r.ram || ""; } },
     { key: "gpu", label: "GPU · VRAM", get: function (r) { return r.gpu || ""; } },
@@ -100,9 +100,9 @@
       return "<th data-sort='" + c.key + "'" + (c.num ? " class='num'" : "") + (c.title ? " title='" + esc(c.title) + "'" : "") + ">" + esc(c.label) + (on ? (opts.sort.dir < 0 ? " ▼" : " ▲") : "") + "</th>";
     }).join("") + "<th></th>";
     var full = all.filter(isFull).length;
-    return "<div class='notice'><b>Not comparable with the Results tab.</b> These reports were measured with the Strata script's own prompts and sizes, by the people who sent them; strata-bench did not run them. " +
+    return "<div class='notice'><b>Not comparable with the Results tab.</b> These reports were measured with the Strata script's own prompts and sizes, by the people who sent them; runtime-bench did not run them. " +
       "They are listed here so the cards the community has tried are easy to find, and they are never ranked against the results.</div>" +
-      "<p class='hint'>" + esc(list.length) + " of " + esc(all.length) + " reports shown, from the " + from + " (MIT): " + esc(full) + " are <b>full</b> (they state the prompt speed at 4K, 32K and 128K and the decode speed) and " + esc(withSpeed) + " state at least one speed. " +
+      "<p class='hint'>" + esc(list.length) + " of " + esc(all.length) + " reports shown, from the " + from + " (MIT), read by tools/import_strata_reports.py: " + esc(full) + " are <b>full</b> (they state the prompt speed at 4K, 32K and 128K and the decode speed) and " + esc(withSpeed) + " state at least one speed. " +
       "Figures are read from each report's README as written; a dash means the report does not state it in the usual place. The context column is the context the reporter ran with, not a measurement. " +
       (src.commit ? "Read at commit " + esc(String(src.commit).slice(0, 8)) + ". " : "") + "Open the report for the full method and its limits.</p>" +
       "<div class='scroll'><table class='reports'><thead><tr>" + head + "</tr></thead><tbody>" +
@@ -110,6 +110,6 @@
   }
 
   var api = { render: render, filter: filter, options: options, CONTEXT: CONTEXT, versionCmp: versionCmp, safeUrl: safeUrl };
-  root.StrataCommunity = api;
+  root.BenchCommunity = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);

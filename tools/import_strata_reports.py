@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read the community reports of the Strata repository into docs/community.json, a catalogue shown on its own page.
 
-These reports were measured with other prompts than strata-bench's, so they are never turned into strata-bench results:
+These reports were measured with other prompts than runtime-bench's, so they are never turned into runtime-bench results:
 nothing here goes to results/, the validator or the scoreboard. Each entry says where it came from (the folder, the commit of
 the Strata checkout and the SHA-256 of its README) and every figure is read from the README as written; a field the README
 does not state stays null.
@@ -216,7 +216,7 @@ def build(source: Path):
     for e in entries:
         e["full"] = is_full(e)
     entries.sort(key=lambda e: (e["date"] or "", e["id"]), reverse=True)
-    return {"note": "Reports from the Strata repository, measured with other prompts than strata-bench's. Not comparable with the results.",
+    return {"note": "Reports from the Strata repository, measured with other prompts than runtime-bench's. Not comparable with the results.",
             "source": {"repository": REPO, "commit": commit, "license": "MIT"},
             "full_means": "states the prompt speed at 4K, 32K and 128K and the decode speed",
             "count": len(entries), "full": sum(1 for e in entries if e["full"]), "with_speed": sum(1 for e in entries if has_speed(e)), "reports": entries}

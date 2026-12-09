@@ -1,7 +1,7 @@
 "use strict";
 // A/B decision page: draws what decide-logic.js computes. The URL is the whole state (?a=&b=&floor=&x=&theme=); everything from the files goes through textContent.
 (function () {
-  var D = window.StrataDecide;
+  var D = window.BenchDecide;
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = String(text); if (cls) e.className = cls; return e; }
   var isNum = function (v) { return typeof v === "number" && isFinite(v); };
@@ -117,7 +117,7 @@
     if (!docs.a || !docs.b) return;
     var res = D.decide(docs.a, docs.b, { floor: state.floor, x: state.x });
     render(res);
-    document.title = "A/B " + (docs.a.label || "a") + " vs " + (docs.b.label || "b") + " · strata-bench";
+    document.title = "A/B " + (docs.a.label || "a") + " vs " + (docs.b.label || "b") + " · runtime-bench";
   }
   function fetchDoc(id) { return fetch(id, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
   function load() {

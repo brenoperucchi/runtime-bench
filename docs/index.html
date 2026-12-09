@@ -3,31 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>strata-bench community results</title>
-<meta name="description" content="Community measurements of Strata servers with fixed public prompts, plus a health view of catastrophic failures.">
+<title>runtime-bench community results</title>
+<meta name="description" content="Community measurements of local LLM inference runtimes with fixed public prompts, plus a health view of catastrophic failures.">
 <link rel="stylesheet" href="style.css">
 <script src="theme.js"></script>
 </head>
 <body>
 <header>
   <div class="wrap">
-    <h1>strata-bench</h1>
-    <p class="lede">Community measurements of <a href="https://github.com/Niko1221/Strata">Strata</a> servers with fixed public prompts. Every result passes the same validator before it appears here.</p>
+    <h1>runtime-bench</h1>
+    <p class="lede">Community measurements of local LLM inference runtimes (<a href="https://github.com/Niko1221/Strata">Strata</a> and llama.cpp servers, among others) with fixed public prompts. Every result passes the same validator before it appears here.</p>
     <nav>
-      <a href="https://github.com/brenoperucchi/strata-bench#readme">Run it</a>
+      <a href="https://github.com/brenoperucchi/runtime-bench#readme">Run it</a>
       <a href="submit.html">Submit a result</a>
-      <a href="https://github.com/brenoperucchi/strata-bench/blob/main/docs/PROTOCOL.md">Protocol</a>
-      <a href="https://github.com/brenoperucchi/strata-bench">Source</a>
+      <a href="https://github.com/brenoperucchi/runtime-bench/blob/main/docs/PROTOCOL.md">Protocol</a>
+      <a href="https://github.com/brenoperucchi/runtime-bench">Source</a>
     </nav>
   </div>
 </header>
 <main class="wrap">
-  <p class="note" id="independence">strata-bench is an independent project. It is not part of Strata and is not maintained by its author.</p>
+  <p class="note" id="independence">runtime-bench is an independent project. It is not part of any of the runtimes it measures and is not maintained by their authors.</p>
   <section id="cards" class="stats" aria-label="Summary"></section>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-dash" aria-selected="true" aria-controls="view-dash">Dashboard</button>
     <button role="tab" id="tab-perf" aria-selected="false" aria-controls="view-perf">Results</button>
-    <button role="tab" id="tab-reports" aria-selected="false" aria-controls="view-reports">Strata reports</button>
+    <button role="tab" id="tab-reports" aria-selected="false" aria-controls="view-reports">Community reports</button>
     <button role="tab" id="tab-health" aria-selected="false" aria-controls="view-health">Health</button>
   </div>
   <section id="view-dash" role="tabpanel" aria-labelledby="tab-dash">
@@ -46,7 +46,7 @@
   <section id="view-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
     <div class="filters">
       <label>Search<input type="search" id="reports-filter" placeholder="GPU, CPU, RAM, board..." autocomplete="off"></label>
-      <label>Strata version<select id="reports-strata"><option value="">All</option></select></label>
+      <label>Engine version<select id="reports-strata"><option value="">All</option></select></label>
       <label>Quantisation<select id="reports-quant"><option value="">All</option></select></label>
       <label>Show<select id="reports-show"><option value="full">Only full</option><option value="speeds">Only with speeds</option><option value="all">All</option></select></label>
       <label>Context<select id="reports-context"><option value="">Any</option><option value="32k">Up to 32K</option><option value="128k">Up to 128K</option><option value="256k">Up to 256K</option><option value="1m">Up to 1M</option><option value="over">Over 1M</option></select></label>
@@ -60,7 +60,7 @@
   </section>
   <section id="empty" class="empty" hidden>
     <h2>No results yet</h2>
-    <p>Be the first. Run the benchmark against your own Strata server and send the result file in a pull request; the guide takes about ten minutes.</p>
+    <p>Be the first. Run the benchmark against your own server and send the result file in a pull request; the guide takes about ten minutes.</p>
     <p><a class="button" href="submit.html">Submit a result</a></p>
   </section>
   <noscript><p class="note">This page needs JavaScript to draw the tables. The data is plain JSON in <a href="data.json">data.json</a>.</p></noscript>

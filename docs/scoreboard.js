@@ -82,6 +82,6 @@
   }
 
   var api = { SIZES: SIZES, BAND: BAND, HIT_POINTS: HIT_POINTS, compute: compute };
-  root.StrataScoreboard = api;
+  root.BenchScoreboard = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);

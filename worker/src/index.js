@@ -1,4 +1,4 @@
-// strata-bench submission worker. It receives a result.json from the upload page, runs the SAME export gate as the Python validator, and opens a
+// runtime-bench submission worker. It receives a result.json from the upload page, runs the SAME export gate as the Python validator, and opens a
 // pull request that adds the file under results/. It never merges anything and never publishes anything by itself: the CI validator and a human decide.
 //
 // Secrets (wrangler secret put): GITHUB_TOKEN (a fine-grained token limited to this repository: contents and pull requests, read and write),
@@ -49,7 +49,7 @@ function cors(request, env) {
 async function gh(env, method, path, body) {
   const r = await fetch(GH + path, {
     method,
-    headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "strata-bench-submit", "content-type": "application/json" },
+    headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "runtime-bench-submit", "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let data = null;
@@ -73,7 +73,7 @@ export default {
     const url = new URL(request.url);
     const c = cors(request, env);
     if (request.method === "OPTIONS") return c.ok ? new Response(null, { status: 204, headers: c.headers }) : new Response(null, { status: 403 });
-    if (url.pathname === "/" && request.method === "GET") return json(200, { ok: true, service: "strata-bench-submit" }, c.headers);
+    if (url.pathname === "/" && request.method === "GET") return json(200, { ok: true, service: "runtime-bench-submit" }, c.headers);
     if (url.pathname !== "/submit") return json(404, { ok: false, error: "not_found" }, c.headers);
     if (request.method !== "POST") return json(405, { ok: false, error: "method_not_allowed" }, c.headers);
     if (!c.ok) return json(403, { ok: false, error: "origin_not_allowed" });

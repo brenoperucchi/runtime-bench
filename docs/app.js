@@ -9,7 +9,7 @@
   var size = function (r, name, field) { return r.sizes && r.sizes[name] ? r.sizes[name][field] : null; };
 
   function cards(rows) {
-    if (typeof StrataOverview !== "undefined") { $("cards").innerHTML = StrataOverview.kpi(rows); return; }
+    if (typeof BenchOverview !== "undefined") { $("cards").innerHTML = BenchOverview.kpi(rows); return; }
     var perf = rows.filter(function (r) { return r.status !== "failed"; });
     var failed = rows.length - perf.length;
     var items = [[rows.length, "results"], [uniq(rows, "gpu").length, "GPU models"], [uniq(rows, "engine").length, "engine versions"], [failed, "failed runs"]];
@@ -18,7 +18,7 @@
 
   // the overview panels need the insight modules; the table and the filters below work without them
   function overview(rows) {
-    var O = typeof StrataOverview !== "undefined" ? StrataOverview : null;
+    var O = typeof BenchOverview !== "undefined" ? BenchOverview : null;
     if (!O || !rows.length) return null;
     $("overview").hidden = false;                                  // shown first: the speed map is drawn at the width its card has
     [["ov-pairs", O.pairs], ["ov-same", O.sameModel]].forEach(function (p) { var html = p[1](rows); $(p[0]).innerHTML = html; $(p[0]).hidden = !html; });
@@ -52,8 +52,8 @@
     var current = function () { var svg = panel.querySelector("svg[data-view]"); if (!svg) return null; var v = svg.getAttribute("data-view").split(",").map(Number); return { svg: svg, x: [v[0], v[1]], y: [v[2], v[3]] }; };
     var round = function (v) { return +v.toPrecision(4); };
     var zoomBy = function (factor, at) {
-      var c = current(); if (!c || typeof StrataOverview === "undefined") return;
-      var v = StrataOverview.zoomAt({ x: c.x, y: c.y }, at || { x: 0.5, y: 0.5 }, factor);
+      var c = current(); if (!c || typeof BenchOverview === "undefined") return;
+      var v = BenchOverview.zoomAt({ x: c.x, y: c.y }, at || { x: 0.5, y: 0.5 }, factor);
       ["xmin", "xmax", "ymin", "ymax"].forEach(function (key) { view[key] = v[key]; });
       draw();
     };
@@ -93,7 +93,7 @@
     }
     // The wheel on the opened map zooms around the mouse, as on a trading chart: up zooms in, down zooms out. Closed, the wheel scrolls the page as usual.
     panel.addEventListener("wheel", function (e) {
-      if (!panel.classList.contains("expanded") || typeof StrataOverview === "undefined") return;
+      if (!panel.classList.contains("expanded") || typeof BenchOverview === "undefined") return;
       var svg = closest(e, "svg[data-view]"), c = current(); if (!svg || !c) return;
       var r = svg.getBoundingClientRect(), p = svg.getAttribute("data-plot").split(",").map(Number), k = p[4] / r.width;
       var w = p[4] - p[0] - p[1], h = p[5] - p[2] - p[3];
@@ -168,8 +168,8 @@
     rows.sort(function (a, b) { var x = sortVal(a, state.sort.key), y = sortVal(b, state.sort.key); return (x < y ? -1 : x > y ? 1 : 0) * state.sort.dir; });
     var maxDecode = Math.max.apply(null, rows.map(function (r) { return size(r, "medium", "decode_tps") || 0; }).concat([1]));
     var hasBy = state.rows.some(function (r) { return r.by; });
-    // The same columns, in the same order, as the Strata reports tab: the date, the Strata version, the hardware, the quantisation and context, then the speeds.
-    var head = [["select", ""], ["date", "Date"], ["engine", "Strata", 0, "The Strata version"], ["cpu", "CPU"], ["ram_gb", "RAM", 1], ["gpu", "GPU · VRAM"], ["quant", "Quant", 0, "The quantisation; hover a cell for the model it belongs to"], ["n_ctx", "Context", 1, "The context size the server ran with"],
+    // The same columns, in the same order, as the Community reports tab: the date, the engine version, the hardware, the quantisation and context, then the speeds.
+    var head = [["select", ""], ["date", "Date"], ["engine", "Engine", 0, "The engine version"], ["cpu", "CPU"], ["ram_gb", "RAM", 1], ["gpu", "GPU · VRAM"], ["quant", "Quant", 0, "The quantisation; hover a cell for the model it belongs to"], ["n_ctx", "Context", 1, "The context size the server ran with"],
       ["prompt_medium", "Medium", 1, "Prompt speed for the medium prompt (tokens per second)"], ["prompt_long", "Long", 1, "Prompt speed for the long prompt, in tokens per second"], ["prompt_xlong", "XLong", 1, "Prompt speed for the xlong prompt, in tokens per second"], ["decode", "Decode", 1, "Decode speed for the medium prompt, in tokens per second"]].concat(hasBy ? [["by", "By"]] : []);
     var h = "<thead><tr>" + head.map(function (c) { return '<th data-key="' + c[0] + '"' + (c[2] ? ' class="num"' : "") + (c[3] ? ' title="' + esc(c[3]) + '"' : "") + ">" + c[1] + (state.sort.key === c[0] ? (state.sort.dir > 0 ? " ▲" : " ▼") : "") + "</th>"; }).join("") + "</tr></thead>";
     var b = rows.map(function (r) {
@@ -247,13 +247,13 @@
       "<thead><tr><th>Engine</th><th class='num'>Runs</th><th class='num'>Failed</th><th colspan='5'></th></tr></thead><tbody>" + eng + "</tbody>";
   }
 
-  // The Strata reports tab reads community.json the first time it is opened.
+  // The Community reports tab reads community.json the first time it is opened.
   var reportsLoaded = false;
   function loadReports() {
-    if (reportsLoaded || typeof StrataCommunity === "undefined") return;
+    if (reportsLoaded || typeof BenchCommunity === "undefined") return;
     reportsLoaded = true;
     fetch("community.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (data) {
-      var C = StrataCommunity, sort = { key: "date", dir: -1 };
+      var C = BenchCommunity, sort = { key: "date", dir: -1 };
       // a control that is not in the page (an older copy of the page cached next to a newer script, or the other way round) reads as empty instead of stopping the tab
       var ctl = function (id) { return document.getElementById(id); };
       var val = function (id) { var e = ctl(id); return e ? e.value : ""; };
@@ -272,7 +272,7 @@
     }).catch(function () { $("reports").innerHTML = "<p class='hint'>The reports could not be loaded.</p>"; });
   }
 
-  // Dashboard (the overview), Results (the table), the Strata reports and Health. The address keeps the tab: #results, #health, nothing for the Dashboard.
+  // Dashboard (the overview), Results (the table), the Community reports and Health. The address keeps the tab: #results, #health, nothing for the Dashboard.
   // A link that carries a filter (?by=, ?machine=, ?quant=, ?compare=) is about the table, so it opens on Results.
   var TABS = [["dash", "dashboard"], ["perf", "results"], ["reports", "reports"], ["health", "health"]];
   function tabs(redrawMap) {

@@ -1,5 +1,5 @@
 "use strict";
-// The thank-you page: who ran strata-bench on their own machine and sent a result, read from data.json.
+// The thank-you page: who ran runtime-bench on their own machine and sent a result, read from data.json.
 // A name is declared by whoever sent the result (submission.by), not verified; every value is escaped before it reaches the page.
 (function (root) {
   var esc = function (s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
@@ -26,8 +26,8 @@
     var list = people(rows || []);
     if (!list.length) return "<p class='hint'>No name has been declared yet. Add <code>--by your-name</code> to your run and your result is listed here.</p>";
     var total = list.reduce(function (n, p) { return n + p.results; }, 0);
-    return "<p class='lede-text'>Every row is someone who ran strata-bench on their own machine and sent the result. " + esc(list.length) + " people so far, " + esc(total) + " results between them. Thank you.</p>" +
-      "<div class='scroll'><table class='contributors'><thead><tr><th>Name</th><th class='num'>Results</th><th>GPUs</th><th>Strata versions</th><th>First</th><th>Latest</th></tr></thead><tbody>" +
+    return "<p class='lede-text'>Every row is someone who ran runtime-bench on their own machine and sent the result. " + esc(list.length) + " people so far, " + esc(total) + " results between them. Thank you.</p>" +
+      "<div class='scroll'><table class='contributors'><thead><tr><th>Name</th><th class='num'>Results</th><th>GPUs</th><th>Engine versions</th><th>First</th><th>Latest</th></tr></thead><tbody>" +
       list.map(function (p) {
         return "<tr><td><a href='index.html?by=" + encodeURIComponent(p.name) + "'>" + esc(p.name) + "</a></td><td class='num'>" + esc(p.results) + "</td><td>" + esc(p.gpus.join(", ") || "–") + "</td><td>" + esc(p.engines.join(", ") || "–") + "</td><td class='nowrap'>" + esc(p.first || "–") + "</td><td class='nowrap'>" + esc(p.last || "–") + "</td></tr>";
       }).join("") + "</tbody></table></div>" +
@@ -35,6 +35,6 @@
   }
 
   var api = { people: people, render: render };
-  root.StrataContributors = api;
+  root.BenchContributors = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);

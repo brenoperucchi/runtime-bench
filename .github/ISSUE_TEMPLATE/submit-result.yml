@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thanks for measuring. Before you send it, run `python3 -m strata_bench validate FILE.result.json` and make sure it says OK. The file becomes public.
-        Only the `*.result.json` file is needed. [How to run the benchmark](https://github.com/brenoperucchi/strata-bench/blob/main/docs/SUBMIT.md).
+        Only the `*.result.json` file is needed. [How to run the benchmark](https://github.com/brenoperucchi/runtime-bench/blob/main/docs/SUBMIT.md).
   - type: textarea
     id: file
     attributes:

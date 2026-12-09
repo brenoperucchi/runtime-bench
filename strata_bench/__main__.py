@@ -1,4 +1,4 @@
-"""strata-bench command line.
+"""runtime-bench command line.
 
   python3 -m strata_bench run --base URL --config RUN-CONFIG.json --origin setup-default|custom-N
                               --label LABEL --out DIR [--protocol standard-v1|standard-v2|standard-v3 [--suite quick|standard|full|decide]]

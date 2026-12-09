@@ -87,7 +87,7 @@
   function render(doc, id) {
     var m = doc.machine || {}, e = doc.engine || {}, mo = doc.model || {}, cfg = doc.config || {}, val = doc.validity || {}, proto = doc.protocol || {};
     var gpus = (m.gpus || []).map(function (g) { return g.name + (g.vram_gb ? " " + g.vram_gb + " GB" : ""); }).join(", ");
-    document.title = (doc.label || "result") + " · strata-bench";
+    document.title = (doc.label || "result") + " · runtime-bench";
     $("title").textContent = doc.label || "Result";
     var sub = $("subtitle"); sub.textContent = "";
     sub.append(document.createTextNode(((doc.submission || {}).date || "").slice(0, 10) + (e.version || doc.build_info ? " · " + (e.version || doc.build_info) : "")));

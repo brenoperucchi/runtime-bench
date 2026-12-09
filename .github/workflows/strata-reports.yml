@@ -1,5 +1,5 @@
 name: strata-reports
-# Refreshes docs/community.json (the "Strata reports" tab) from the community reports of the Strata repository.
+# Refreshes docs/community.json (the "Community reports" tab) from the community reports of the Strata repository.
 # It runs once a day and by hand. A change is proposed as a pull request, never pushed to main, so someone looks at text that comes from other people.
 on:
   schedule:
@@ -33,7 +33,7 @@ jobs:
           fi
           commit=$(python -c "import json; print(json.load(open('docs/community.json'))['source']['commit'][:8])")
           count=$(python -c "import json; d=json.load(open('docs/community.json')); print(d['count'], d['full'])")
-          git config user.name "strata-bench site"
+          git config user.name "runtime-bench site"
           git config user.email "noreply@users.noreply.github.com"
           git switch -c strata-reports/update
           git commit -m "Strata reports: read the community reports at Strata commit $commit"

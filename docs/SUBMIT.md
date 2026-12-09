@@ -1,17 +1,17 @@
 # Run the benchmark and submit a result
 
-About ten minutes plus the measurement time (a few minutes on a fast GPU). You need Python 3.10 or newer and a running Strata server. The runner uses only the standard library.
+About ten minutes plus the measurement time (a few minutes on a fast GPU). You need Python 3.10 or newer and a running inference server. The runner uses only the standard library.
 
 ## 1. Get the code
 
 ```
-git clone https://github.com/brenoperucchi/strata-bench
-cd strata-bench
+git clone https://github.com/brenoperucchi/runtime-bench
+cd runtime-bench
 ```
 
-## 2. Start your Strata server the way you normally do
+## 2. Start your server the way you normally do
 
-The benchmark attaches to a server that is already running; it does not start or stop anything. Use the config you actually run. `--config` is the JSON run config of that server (the `strata-*.json` the setup wrote, or your own). The runner checks that the server really serves the model file and context size named in that config, and refuses to measure otherwise.
+The benchmark attaches to a server that is already running; it does not start or stop anything. Use the config you actually run. `--config` is the JSON run config of that server (the config file your setup wrote, or your own). The runner checks that the server really serves the model file and context size named in that config, and refuses to measure otherwise.
 
 ## 3. Describe your machine (optional but useful)
 
@@ -19,7 +19,7 @@ Copy `examples/identity.example.json`, edit it to match your hardware, and pass 
 
 Two optional names let the dashboard filter and group results. Leave them out and nobody is listed.
 
-- `submission.by`: a public name to list the result under, for example your GitHub name (or `--by your-name` on the command line). The dashboard gets a "Submitted by" filter, and `https://brenoperucchi.github.io/strata-bench/?by=your-name` links to your results. It is declared, not verified: anyone could write someone else's name, so treat it as a label.
+- `submission.by`: a public name to list the result under, for example your GitHub name (or `--by your-name` on the command line). The dashboard gets a "Submitted by" filter, and `https://brenoperucchi.github.io/runtime-bench/?by=your-name` links to your results. It is declared, not verified: anyone could write someone else's name, so treat it as a label.
 - `machine.machine_id`: any short name for your machine, to group runs of the same rig (before and after calibrating, for example). The dashboard gets a "Machine" filter.
 
 Both must be short names: letters, digits, `.`, `_` and `-`, up to 39 characters. The validator refuses anything else, so an email, a path or a sentence cannot slip in.
@@ -29,7 +29,7 @@ Both must be short names: letters, digits, `.`, `_` and `-`, up to 39 characters
 ```
 python3 -m strata_bench run \
   --base http://127.0.0.1:18299 \
-  --config /path/to/strata-yourmodel.json \
+  --config /path/to/yourmodel.json \
   --origin setup-default \
   --label myrig-0142-default \
   --out results/ \
@@ -48,7 +48,7 @@ python3 -m strata_bench run \
 `standard-v2` measures more than speeds: the time to the first token, a five-turn agent conversation with the prompt cache on, and several clients at once. Run it in addition to v1, on the same server and config, so the two results describe the same setup. Your v1 results stay valid and v2 results sit beside them on the dashboard, but a v2 result is compared only with other v2 results.
 
 ```
-python3 -m strata_bench run --protocol standard-v2 --base http://127.0.0.1:18299 --config /path/to/strata-yourmodel.json \
+python3 -m strata_bench run --protocol standard-v2 --base http://127.0.0.1:18299 --config /path/to/yourmodel.json \
   --origin setup-default --label myrig-0142-default-v2 --out results/ --identity my-identity.json
 ```
 
@@ -72,7 +72,7 @@ The validator is the same gate the dashboard uses. It rejects anything outside t
 
 Only the `*.result.json` file is needed. There are three ways to send it:
 
-1. **Upload page** (no GitHub account needed): open [the upload page](https://brenoperucchi.github.io/strata-bench/submit.html), pick the file, and it is checked in your browser with the same rules as CI. Once the page shows the one-click button, sending opens a pull request for you.
+1. **Upload page** (no GitHub account needed): open [the upload page](https://brenoperucchi.github.io/runtime-bench/submit.html), pick the file, and it is checked in your browser with the same rules as CI. Once the page shows the one-click button, sending opens a pull request for you.
 2. **Pull request**: fork the repository, add the file under `results/`, and open a pull request. A template lists what to check.
 3. **Issue**: open a "Submit a result" issue and attach the file, for people who cannot open a pull request.
 

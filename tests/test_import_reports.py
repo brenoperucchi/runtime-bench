@@ -180,7 +180,7 @@ class Page(unittest.TestCase):
         self.assertIn("2x TITAN RTX 24 GB", html)
         self.assertIn("923", html)                                             # 922.6 tok/s, shown rounded
         self.assertIn("477ac13c", html)
-        for col in ("Strata", "CPU", "RAM", "GPU", "Quant", "Context", ">4K<", ">32K<", ">128K<", "Decode"):
+        for col in ("Engine", "CPU", "RAM", "GPU", "Quant", "Context", ">4K<", ">32K<", ">128K<", "Decode"):
             self.assertIn(col, html)
         for col in ("Chat decode", ">16K<", "HumanEval"):                       # one or two reports state them: no column
             self.assertNotIn(col, html)
