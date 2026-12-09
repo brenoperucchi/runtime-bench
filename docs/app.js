@@ -204,6 +204,11 @@
     var go = $("compare-go");
     go.setAttribute("aria-disabled", n < 2 ? "true" : "false");
     go.href = n < 2 ? "#" : "compare.html?ids=" + state.selected.map(encodeURIComponent).join(",");
+    var qk = $("quick-go");
+    if (qk) {          // the quick view reads one to three results
+      qk.setAttribute("aria-disabled", n < 1 ? "true" : "false");
+      qk.href = n < 1 ? "#" : "quick.html?ids=" + state.selected.map(encodeURIComponent).join(",");
+    }
     var ab = $("decide-go");
     if (ab) {          // the A/B report reads exactly two standard-v3 results: the first ticked is the reference, the second the candidate
       var pair = state.selected.map(function (id) { return state.rows.filter(function (r) { return r.id === id; })[0]; });

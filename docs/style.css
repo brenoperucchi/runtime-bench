@@ -227,3 +227,23 @@ table.contributors { font-size: .9rem; }
 .lede-text { margin: 14px 0 10px; }
 table.compare tr.win td:last-child { color: var(--good); font-weight: 600; }
 table.compare tr.slow td:last-child { color: var(--bad); font-weight: 600; }
+
+/* quick view */
+.card .kv { font-size: .85rem; overflow-wrap: anywhere; }
+.card .kv span:first-child { color: var(--muted); }
+.card .pill.muted { margin: 4px 0; }
+.qlegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 10px; font-size: .88rem; }
+.qlegend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.sw.b0, svg.quick rect.b0 { background: var(--c0); fill: var(--c0); }
+.sw.b1, svg.quick rect.b1 { background: var(--c1); fill: var(--c1); }
+.sw.b2, svg.quick rect.b2 { background: var(--c2); fill: var(--c2); }
+svg.quick { display: block; min-width: 520px; height: auto; max-width: none; }
+svg.quick text { fill: var(--fg); font-size: 11px; }
+svg.quick text.tick, svg.quick text.axis-unit { fill: var(--muted); }
+svg.quick text.val { font-size: 10px; }
+svg.quick line.grid { stroke: var(--line); stroke-width: 1; }
+svg.quick line.axis { stroke: var(--muted); stroke-width: 1; }
+svg.quick rect.bar:hover { opacity: .8; }
+table.compare .delta.muted { color: var(--muted); }
+table.compare .delta.ok { color: var(--good); }
+table.compare .delta.failed { color: var(--bad); }

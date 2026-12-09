@@ -1,0 +1,175 @@
+"use strict";
+// Quick view logic: pure functions over one to three result documents (standard-v1, v2, v3), no DOM, so the page and the tests run the same code.
+// The URL is the whole state: ?ids=a,b,c&metric=decode_tps&base=<id>&all=1&theme=light|dark
+(function (root) {
+  var ID_RX = /^results\/[A-Za-z0-9._\/-]+\.result\.json$/;
+  var MAX = 3, DEFAULT_METRIC = "prompt_tps";
+  var SIZES = ["probe", "chat", "short", "medium", "long", "xlong", "gprobe150", "gprobe300", "gprobe450"];
+  var CLIENT_COUNTS = [2, 4, 8];
+  var SB = root.StrataScoreboard || (typeof require !== "undefined" ? require("./scoreboard.js") : null);
+  var BAND = SB ? SB.BAND : { prompt: 5, decode: 10, latency: 10, load: 10 };       // the dashboard's own noise bands
+  var HIT_POINTS = 2;
+
+  var isNum = function (v) { return typeof v === "number" && isFinite(v); };
+  var validId = function (id) { return typeof id === "string" && ID_RX.test(id) && id.indexOf("..") < 0; };
+
+  // key, label, unit, kind (size | clients | agent), better ("high" | "low" | null), band (percent; points when abs), digits, speed (depends on how speed was measured)
+  var METRICS = [
+    { key: "prompt_tps", label: "Prompt speed", unit: "tok/s", kind: "size", better: "high", band: BAND.prompt, digits: 0, speed: true },
+    { key: "decode_tps", label: "Decode speed", unit: "tok/s", kind: "size", better: "high", band: BAND.decode, digits: 1, speed: true },
+    { key: "prompt_ms", label: "Prompt time", unit: "ms", kind: "size", better: "low", band: BAND.prompt, digits: 0, speed: true },
+    { key: "ttft_ms", label: "First token", unit: "ms", kind: "size", better: "low", band: BAND.latency, digits: 0, speed: true },
+    { key: "wall_ms", label: "Wall time", unit: "ms", kind: "size", better: "low", band: BAND.latency, digits: 0, speed: false },
+    { key: "total_tps", label: "Total throughput", unit: "tok/s", kind: "clients", better: "high", band: BAND.load, digits: 1, speed: false },
+    { key: "ttft_p50_ms", label: "First token p50", unit: "ms", kind: "clients", better: "low", band: BAND.load, digits: 0, speed: false },
+    { key: "ttft_p95_ms", label: "First token p95", unit: "ms", kind: "clients", better: "low", band: BAND.load, digits: 0, speed: false },
+    { key: "latency_p50_ms", label: "Latency p50", unit: "ms", kind: "clients", better: "low", band: BAND.load, digits: 0, speed: false },
+    { key: "latency_p95_ms", label: "Latency p95", unit: "ms", kind: "clients", better: "low", band: BAND.load, digits: 0, speed: false },
+    { key: "errors", label: "Errors", unit: "requests", kind: "clients", better: "low", band: 0, digits: 0, speed: false },
+    { key: "requests", label: "Requests", unit: "requests", kind: "clients", better: null, band: 0, digits: 0, speed: false },
+    { key: "hit_pct", label: "Agent cache hit", unit: "%", kind: "agent", better: "high", band: HIT_POINTS, abs: true, digits: 1, speed: false },
+    { key: "reread_tokens", label: "Agent tokens read again", unit: "tokens", kind: "agent", better: "low", band: BAND.load, digits: 0, speed: false }
+  ];
+  var metricDef = function (key) { return METRICS.filter(function (m) { return m.key === key; })[0] || null; };
+
+  // Parse the address. An id that is not valid is kept as typed (the address bar shows what was written) and listed in errors; nothing loads while errors is not empty.
+  function parseParams(search) {
+    var q = new URLSearchParams(search || ""), errors = [], seen = {};
+    var ids = (q.get("ids") || "").split(",").map(function (s) { return s.trim(); }).filter(function (s) { if (!s || seen[s]) return false; seen[s] = 1; return true; });
+    ids.forEach(function (id) { if (!validId(id)) errors.push("\"" + id + "\" is not a valid result id"); });
+    if (ids.length > MAX) errors.push("At most " + MAX + " results can be shown at once");
+    var theme = q.get("theme");
+    return { ids: ids, metric: q.get("metric") || "", base: q.get("base") || "", all: q.get("all") === "1", theme: theme === "light" || theme === "dark" ? theme : "", errors: errors };
+  }
+  function buildSearch(s) {
+    var q = new URLSearchParams();
+    if (s.ids && s.ids.length) q.set("ids", s.ids.join(","));
+    if (s.metric) q.set("metric", s.metric);
+    if (s.base && s.ids && s.ids.length > 1) q.set("base", s.base);
+    if (s.all) q.set("all", "1");
+    if (s.theme === "light" || s.theme === "dark") q.set("theme", s.theme);
+    var out = q.toString().replace(/%2F/g, "/").replace(/%2C/g, ",");
+    return out ? "?" + out : "";
+  }
+
+  var speedSource = function (d) { return (d && d.speed_source) || ((d && d.protocol) || {}).speed_source || "engine"; };
+  var protocolId = function (d) { return ((d && d.protocol) || {}).id || "unknown"; };
+  var mixedSources = function (docs) { return docs.some(function (d) { return speedSource(d) !== speedSource(docs[0]); }); };
+  var mixedProtocols = function (docs) { return docs.some(function (d) { return protocolId(d) !== protocolId(docs[0]); }); };
+
+  // One value of a result: {median, min, max} (min and max are null when the file has none) or null.
+  function triple(o) { return o && isNum(o.median) ? { median: o.median, min: isNum(o.min) ? o.min : null, max: isNum(o.max) ? o.max : null } : null; }
+  function clientsRow(d, n) { return ((d && d.clients) || []).filter(function (c) { return c && c.n === n; })[0] || null; }
+  function groupKeyCount(g) { return Number(String(g).replace("clients-", "")); }
+  function valueOf(d, def, group) {
+    if (!d || !def) return null;
+    if (def.kind === "size") return triple((((d.sizes || {})[group]) || {})[def.key]);
+    if (def.kind === "clients") { var r = clientsRow(d, groupKeyCount(group)); return r && isNum(r[def.key]) ? { median: r[def.key], min: null, max: null } : null; }
+    return group === "agent" ? triple((d.agent || {})[def.key]) : null;
+  }
+  // The groups on the x axis for one measurement: sizes, client counts, or the single agent block; only those where some result has a value.
+  function groupsOf(docs, def) {
+    var all = def.kind === "size" ? SIZES : def.kind === "clients" ? CLIENT_COUNTS.map(function (n) { return "clients-" + n; }) : ["agent"];
+    return all.filter(function (g) { return docs.some(function (d) { return valueOf(d, def, g) !== null; }); });
+  }
+  function groupLabel(g) { return g === "agent" ? "agent" : g; }
+
+  // Measurements to offer: those every selected result has, or all of them with all=1.
+  function availableMetrics(docs, all) {
+    return METRICS.filter(function (m) {
+      var has = function (d) { return groupsOf([d], m).length > 0; };
+      return all ? docs.some(has) : docs.length > 0 && docs.every(has);
+    });
+  }
+  function resolveMetric(requested, available) {
+    var keys = available.map(function (m) { return m.key; });
+    if (keys.indexOf(requested) >= 0) return requested;
+    return keys.indexOf(DEFAULT_METRIC) >= 0 ? DEFAULT_METRIC : (keys[0] || "");
+  }
+  var resolveBase = function (requested, ids) { return ids.indexOf(requested) >= 0 ? requested : (ids[0] || ""); };
+
+  // % change to one decimal as shown (points for a percentage measure), so +5.0% is on the band and not past it.
+  function change(def, base, v) {
+    if (!isNum(base) || !isNum(v)) return null;
+    if (def.abs) return Math.round(10 * (v - base)) / 10;
+    return base !== 0 ? Math.round(1000 * (v - base) / base) / 10 : null;
+  }
+  // Delta of v against the baseline value. kind: baseline | not-comparable | n/a | noise | better | worse | changed. A change inside the noise band is noise, never a win.
+  function delta(def, base, v, opts) {
+    var o = opts || {};
+    if (o.isBase) return { kind: "baseline", pct: null };
+    if (def.speed && o.mixedSource) return { kind: "not-comparable", pct: null };
+    var pct = change(def, base, v);
+    if (pct === null) return { kind: "n/a", pct: null };
+    if (Math.abs(pct) <= def.band) return { kind: "noise", pct: pct };
+    if (def.better === null) return { kind: "changed", pct: pct };
+    return { kind: (pct > 0) === (def.better === "high") ? "better" : "worse", pct: pct };
+  }
+
+  // Everything the chart and the table show: groups, one row per result, one cell per group.
+  function model(docs, ids, def, baseId) {
+    var groups = groupsOf(docs, def), bi = Math.max(0, ids.indexOf(baseId)), mixed = mixedSources(docs), max = 0;
+    var rows = docs.map(function (d, i) {
+      var cells = groups.map(function (g) {
+        var v = valueOf(d, def, g), b = valueOf(docs[bi], def, g);
+        if (v) { max = Math.max(max, v.median, v.max === null ? 0 : v.max); }
+        return { group: g, value: v, delta: v ? delta(def, b ? b.median : null, v.median, { isBase: i === bi, mixedSource: mixed }) : null };
+      });
+      return { index: i, id: ids[i], isBase: i === bi, cells: cells };
+    });
+    return { def: def, groups: groups, rows: rows, max: max, mixedSource: mixed && def.speed, base: bi };
+  }
+
+  // Round the top of the y axis to a readable step; ticks start at zero.
+  function niceTicks(max, count) {
+    var n = count || 5;
+    if (!isNum(max) || max <= 0) return { top: 1, ticks: [0, 1] };
+    var raw = max / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), f = raw / mag;
+    var step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag, ticks = [], top = Math.ceil(max / step - 1e-9) * step;
+    for (var v = 0; v <= top + step / 1000; v += step) ticks.push(Math.round(v / step) * step);
+    return { top: top, ticks: ticks };
+  }
+
+  // Deterministic number text (same on every machine): thousands separated by a comma.
+  function fmt(v, digits) {
+    if (!isNum(v)) return "–";
+    var s = v.toFixed(digits === undefined ? 1 : digits), p = s.split(".");
+    p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return p.join(".");
+  }
+  function fmtDelta(def, dl) {
+    if (!dl) return "";
+    if (dl.kind === "baseline") return "baseline";
+    if (dl.kind === "not-comparable") return "";
+    if (dl.kind === "n/a") return "n/a";
+    var s = (dl.pct > 0 ? "+" : "") + dl.pct.toFixed(1) + (def.abs ? " points" : "%");
+    return dl.kind === "noise" ? s + " (noise)" : s;
+  }
+  function fmtValue(def, v) {
+    if (!v) return "–";
+    return fmt(v.median, def.digits) + (v.min !== null && v.max !== null ? " (" + fmt(v.min, def.digits) + " to " + fmt(v.max, def.digits) + ")" : "");
+  }
+
+  // Notes the page must show: different speed sources, different protocols.
+  function notes(docs) {
+    var out = [];
+    if (mixedSources(docs)) out.push("These results measured speed differently (" + docs.map(speedSource).filter(function (s, i, a) { return a.indexOf(s) === i; }).join(" and ") + "): speeds are shown as values only, with no relative change, because they are not comparable.");
+    if (mixedProtocols(docs)) out.push("These results come from different protocols (" + docs.map(protocolId).filter(function (s, i, a) { return a.indexOf(s) === i; }).join(", ") + "): prompts and settings can differ, so a difference may not come from the setup alone.");
+    return out;
+  }
+  // Why a result should not be trusted at face value.
+  function problems(d) {
+    var out = [], st = (d.validity || {}).status, sk = (d.protocol || {}).skipped || [];
+    if (st !== undefined && st !== "ok" && st !== "warnings") out.push("Validity status is " + st + ".");
+    if (!d.sizes || !Object.keys(d.sizes).length) out.push("The file has no size measurements.");
+    if (sk.length) out.push("Incomplete: skipped " + sk.map(function (s) { return s && s.block; }).filter(Boolean).join(", ") + ".");
+    return out;
+  }
+
+  var api = { ID_RX: ID_RX, MAX: MAX, DEFAULT_METRIC: DEFAULT_METRIC, SIZES: SIZES, METRICS: METRICS, BAND: BAND, validId: validId, metricDef: metricDef, parseParams: parseParams, buildSearch: buildSearch,
+    speedSource: speedSource, protocolId: protocolId, mixedSources: mixedSources, mixedProtocols: mixedProtocols, valueOf: valueOf, groupsOf: groupsOf, groupLabel: groupLabel,
+    availableMetrics: availableMetrics, resolveMetric: resolveMetric, resolveBase: resolveBase, change: change, delta: delta, model: model, niceTicks: niceTicks,
+    fmt: fmt, fmtDelta: fmtDelta, fmtValue: fmtValue, notes: notes, problems: problems };
+  root.StrataQuick = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : this);
