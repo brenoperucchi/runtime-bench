@@ -51,6 +51,18 @@ def v3_fields(doc: dict) -> dict:
     return {"speed_source": (doc.get("protocol") or {}).get("speed_source"), "needle": needle, "quality": quality}
 
 
+def engine_name(build_info) -> str:
+    """The engine's name: the first word of build_info ("Strata 0.1.44"). Same rule as docs/engine.js."""
+    first = (str(build_info).split() or [""])[0] if build_info is not None else ""
+    return first if re.fullmatch(r"[A-Za-z][A-Za-z0-9._+-]*", first) and first.lower() not in ("version", "build", "b") else "Unknown"
+
+
+def engine_label(e: dict, doc: dict) -> str:
+    """"Strata 0.1.44": the name and the version; build_info alone when the result gives no version. Same rule as docs/engine.js."""
+    name, version = engine_name(e.get("build_info") or doc.get("build_info")), e.get("version")
+    return f"{name} {version}" if version else str(e.get("build_info") or doc.get("build_info") or name)
+
+
 def row(rel: str, doc: dict) -> dict:
     m, e, mo = doc.get("machine") or {}, doc.get("engine") or {}, doc.get("model") or {}
     cfg, val = doc.get("config") or {}, doc.get("validity") or {}
@@ -83,7 +95,7 @@ def row(rel: str, doc: dict) -> dict:
         "gpu_full": ", ".join(str(g.get("name")) + (" " + str(g["vram_gb"]) + " GB" if g.get("vram_gb") else "") for g in gpus if g.get("name")) or None,
         "model_full": mo.get("family") or doc.get("model_path"),
         "cpu": m.get("cpu"), "ram_gb": m.get("ram_gb"), "os": m.get("os"), "driver": m.get("driver"),
-        "engine": e.get("version") or doc.get("build_info"), "commit": e.get("commit"), "backend": e.get("backend"),
+        "engine": e.get("version") or doc.get("build_info"), "engine_name": engine_name(e.get("build_info") or doc.get("build_info")), "engine_label": engine_label(e, doc), "commit": e.get("commit"), "backend": e.get("backend"),
         "engine_source": e.get("source"), "binary": (e.get("binary_sha256") or "")[:8] or None,      # two builds with one version number (official and a fork) are different engines
         "model": model_name(mo.get("family") or doc.get("model_path")), "quant": mo.get("quant"), "n_ctx": doc.get("n_ctx"),
         "config_id": cfg.get("config_id"), "config_origin": cfg.get("config_origin"),

@@ -40,7 +40,7 @@
     text(G, "Driver", function (d) { return (d.machine || {}).driver || null; });
     text(G, "Machine id", function (d) { return (d.machine || {}).machine_id || null; });
     G = "Engine and model";
-    text(G, "Engine", function (d) { return (d.engine || {}).version || d.build_info || null; });
+    text(G, "Engine", function (d) { return BenchEngine.ofDoc(d) || null; });
     text(G, "Commit", function (d) { return (d.engine || {}).commit || null; });
     text(G, "Model", function (d) { var f = (d.model || {}).family; return f ? shortModel(f) : d.model_path || null; });
     text(G, "Quantization", function (d) { return (d.model || {}).quant || null; });
@@ -170,7 +170,7 @@
 
   function verdict(docs) {
     var checks = [["model", function (d) { var f = (d.model || {}).family; return (f ? shortModel(f) : d.model_path || "") + " " + ((d.model || {}).quant || ""); }], ["context", function (d) { return d.n_ctx; }],
-      ["engine", function (d) { return (d.engine || {}).version || d.build_info; }], ["configuration", function (d) { return (d.config || {}).config_id; }],
+      ["engine", function (d) { return BenchEngine.ofDoc(d); }], ["configuration", function (d) { return (d.config || {}).config_id; }],
       ["GPU", gpuText], ["protocol", function (d) { var p = d.protocol || {}; return (p.id || "") + " " + (p.suite || ""); }], ["client location", function (d) { return (d.runner || {}).host_relation || ""; }]];
     var differ = checks.filter(function (c) { var v = docs.map(c[1]).map(String); return v.some(function (x) { return x !== v[0]; }); }).map(function (c) { return c[0]; });
     var box = $("verdict"); box.textContent = "";

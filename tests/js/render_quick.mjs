@@ -41,7 +41,7 @@ const sandbox = {
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-for (const f of ["scoreboard.js", "quick-logic.js", "quick.js"]) vm.runInContext(readFileSync(dir + "/" + f, "utf8"), sandbox);
+for (const f of ["scoreboard.js", "engine.js", "quick-logic.js", "quick.js"]) vm.runInContext(readFileSync(dir + "/" + f, "utf8"), sandbox);
 const wait = () => new Promise((r) => setTimeout(r, 60));
 await wait();
 const fakeFile = (f) => ({ name: f.name, size: f.size ?? f.text.length, text: async () => f.text });

@@ -9,6 +9,7 @@
   var SB = root.BenchScoreboard || (typeof require !== "undefined" ? require("./scoreboard.js") : null);
   var BAND = SB ? SB.BAND : { prompt: 5, decode: 10, latency: 10, load: 10 };       // the dashboard's own noise bands
   var HIT_POINTS = 2;
+  var EN = root.BenchEngine || (typeof require !== "undefined" ? require("./engine.js") : null);
 
   var isNum = function (v) { return typeof v === "number" && isFinite(v); };
   var validId = function (id) { return typeof id === "string" && ID_RX.test(id) && id.indexOf("..") < 0; };
@@ -140,13 +141,13 @@
   // The list entry of a published row of data.json, or of a loaded document (local files and ids the index does not list).
   function entryOfRow(r) {
     return { id: r.id, label: r.label || r.id, protocol: r.protocol ? r.protocol + (r.suite ? " · " + r.suite : "") : "unknown", date: String(r.date || "").slice(0, 10), machine: r.machine_id || r.gpu_full || "", local: false,
-      by: r.by ? String(r.by) : "", status: r.status ? String(r.status) : "", gpu: r.gpu ? String(r.gpu) : "", model: r.model ? String(r.model) : "", quant: r.quant ? String(r.quant) : "", engine: r.engine ? String(r.engine) : "" };
+      by: r.by ? String(r.by) : "", status: r.status ? String(r.status) : "", gpu: r.gpu ? String(r.gpu) : "", model: r.model ? String(r.model) : "", quant: r.quant ? String(r.quant) : "", engine: r.engine_label ? String(r.engine_label) : (r.engine ? String(r.engine) : "") };
   }
   function entryOfDoc(id, d, fallback, local) {
     var p = (d && d.protocol) || {}, gpus = ((d && d.machine) || {}).gpus || [], m = (d && d.model) || {};
     return { id: id, label: (d && d.label) ? String(d.label) : fallback, protocol: (p.id || "unknown") + (p.suite ? " · " + p.suite : ""),
       date: String(((d && d.submission) || {}).date || "").slice(0, 10), machine: (d && d.machine && d.machine.id) || (gpus[0] && gpus[0].name ? String(gpus[0].name) : ""), local: !!local,
-      by: "", status: "", gpu: gpus[0] && gpus[0].name ? String(gpus[0].name) : "", model: m.family ? String(m.family) : "", quant: m.quant ? String(m.quant) : "", engine: ((d && d.engine) || {}).version ? String((d.engine).version) : "" };
+      by: "", status: "", gpu: gpus[0] && gpus[0].name ? String(gpus[0].name) : "", model: m.family ? String(m.family) : "", quant: m.quant ? String(m.quant) : "", engine: EN ? EN.ofDoc(d) : "" };
   }
   // "Yours": a file you loaded in this browser, or a result submitted under the contributor name you gave (compared without case).
   function isMine(e, me) {

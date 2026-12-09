@@ -43,7 +43,7 @@
   var byDate = function (a, b) { return String(a.date || "").localeCompare(String(b.date || "")); };
   var usable = function (r) { return r.status !== "failed"; };
   // The version number alone is not the engine: an official build and a fork can both say 0.1.43.1. The binary hash tells them apart when the result declares it.
-  var buildOf = function (r) { return r.engine + (r.binary ? "#" + r.binary : ""); };
+  var buildOf = function (r) { return (r.engine_name ? r.engine_name + " " : "") + r.engine + (r.binary ? "#" + r.binary : ""); };
   // The model name is free text ("Qwen3.8-Flash-Next", "Swift Qwen3.8 Flash Next", "Swift (Qwen3.8-Flash-Next 125B MoE)", a bare "Swift"), so results are matched on a normalised name:
   // case, punctuation and the "Swift" prefix are ignored, and a note in parentheses is read only when nothing else names the model (its size and "MoE" are dropped).
   // A bare "Swift" is taken as Qwen3.8-Flash-Next, which is what the results that spell it out say it is.
@@ -200,7 +200,7 @@
       if (shown.length < 2) return;
       shown.sort(function (a, b) { return (b.decode_medium || 0) - (a.decode_medium || 0); });
       var toks = shown.map(function (m) { return m.long_tokens; }).filter(Boolean);
-      var engines = []; shown.forEach(function (m) { if (engines.indexOf(m.row.engine) < 0) engines.push(m.row.engine); });
+      var engines = []; shown.forEach(function (m) { var en = m.row.engine_label || m.row.engine; if (engines.indexOf(en) < 0) engines.push(en); });
       out.push({ model: list[0].model, model_full: list[0].model_full, quant: list[0].quant, engine: engines.join(", "), protocol: list[0].protocol, differs: differs, machines: shown, long_tokens: toks.length ? Math.round(Math.min.apply(null, toks) / 100) * 100 : null });
     });
     return out.sort(function (a, b) { return b.machines.length - a.machines.length; });
@@ -216,7 +216,7 @@
   // Counts for the strip at the top.
   function summary(rows) {
     var good = rows.filter(usable), keys = machineKeys(rows), set = function (f) { var s = {}; rows.forEach(function (r) { var v = f(r); if (v) s[v] = 1; }); return Object.keys(s); };
-    var engines = set(function (r) { return r.engine; }).sort(engineCmp);
+    var engines = set(function (r) { return r.engine_label || r.engine; }).sort(engineCmp);
     var latest = rows.slice().sort(byDate).pop();
     return {
       results: rows.length, failed: rows.length - good.length,

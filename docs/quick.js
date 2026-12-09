@@ -2,7 +2,7 @@
 // Quick view page: draws what quick-logic.js computes. The URL is the whole state (?ids=&metric=&base=&all=&theme=); published ids only.
 // Local files live in memory and are never written to the URL, to storage or to the network. Everything from a file goes through textContent or SVG attributes.
 (function () {
-  var Q = window.BenchQuick, SVGNS = "http://www.w3.org/2000/svg";
+  var Q = window.BenchQuick, EN = window.BenchEngine, SVGNS = "http://www.w3.org/2000/svg";
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = String(text); if (cls) e.className = cls; return e; }
   function svg(tag, attrs, text) {
@@ -89,7 +89,7 @@
     $("local-note").hidden = !anyLocal; $("local-note").textContent = anyLocal ? Q.LOCAL_NOTE : "";
     renderFinder();
   }
-  var FACETS = [["f-by", "by", "Anyone"], ["f-gpu", "gpu", "Any GPU"], ["f-model", "model", "Any model"], ["f-quant", "quant", "Any quantisation"], ["f-engine", "engine", "Any version"]];
+  var FACETS = [["f-by", "by", "Anyone"], ["f-gpu", "gpu", "Any GPU"], ["f-model", "model", "Any model"], ["f-quant", "quant", "Any quantisation"], ["f-engine", "engine", "Any engine"]];
   function protocolFacet(all) {
     var n = {}; all.forEach(function (e) { var k = e.protocol.split(" · ")[0]; n[k] = (n[k] || 0) + 1; });
     return Object.keys(n).map(function (v) { return { value: v, count: n[v] }; }).sort(function (a, b) { return b.count - a.count; });
@@ -144,7 +144,7 @@
       if (Q.isLocalId(sel[i])) c.append(el("span", "this browser only", "q-badge local"));
       var grid = el("div", null, "q-fields");
       var model = [(d.model || {}).family, (d.model || {}).quant].filter(Boolean).join(" · ");
-      [["Model", model], ["Engine", (d.engine || {}).version || d.build_info], ["GPU", gpuText(d)], ["Context", typeof d.n_ctx === "number" ? Q.fmt(d.n_ctx, 0) + " tokens" : null],
+      [["Model", model], ["Engine", EN.ofDoc(d)], ["GPU", gpuText(d)], ["Context", typeof d.n_ctx === "number" ? Q.fmt(d.n_ctx, 0) + " tokens" : null],
         ["Status", st], ["Date", ((d.submission || {}).date || "").slice(0, 10) || null], ["Speed source", Q.speedSource(d)]].forEach(function (r) {
         var f = el("div", null, "q-f");
         f.append(el("span", r[0], "q-k"), el("span", txt(r[1]), "q-v" + (r[0] === "Status" && st ? " " + (st === "ok" ? "ok" : st === "warnings" ? "warnings" : "failed") : "")));

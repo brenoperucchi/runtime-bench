@@ -20,7 +20,7 @@ class DetailPage(unittest.TestCase):
 
     def test_the_page_loads_only_its_own_scripts(self):
         html = (ROOT / "docs" / "result.html").read_text()
-        self.assertEqual(re.findall(r'<script[^>]*src="([^"]+)"', html), ["theme.js", "result.js"])
+        self.assertEqual(re.findall(r'<script[^>]*src="([^"]+)"', html), ["theme.js", "engine.js", "result.js"])
         self.assertEqual(re.findall(r"https?://[^\"' ]+\.js", JS), [])
 
     @unittest.skipUnless(NODE, "node is not installed")
@@ -68,7 +68,7 @@ class ComparePage(unittest.TestCase):
 
     def test_the_page_loads_only_its_own_scripts(self):
         html = (ROOT / "docs" / "compare.html").read_text()
-        self.assertEqual(re.findall(r'<script[^>]*src="([^"]+)"', html), ["theme.js", "scoreboard.js", "compare.js"])
+        self.assertEqual(re.findall(r'<script[^>]*src="([^"]+)"', html), ["theme.js", "scoreboard.js", "engine.js", "compare.js"])
         self.assertEqual(re.findall(r"https?://[^\"' ]+\.js", CMP), [])
         self.assertEqual(re.findall(r"https?://[^\"' ]+\.js", (ROOT / "docs" / "scoreboard.js").read_text()), [])
 

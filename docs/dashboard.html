@@ -47,7 +47,7 @@
   <section id="view-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
     <div class="filters">
       <label>Search<input type="search" id="reports-filter" placeholder="GPU, CPU, RAM, board..." autocomplete="off"></label>
-      <label>Engine version<select id="reports-strata"><option value="">All</option></select></label>
+      <label>Engine<select id="reports-strata"><option value="">All</option></select></label>
       <label>Quantisation<select id="reports-quant"><option value="">All</option></select></label>
       <label>Show<select id="reports-show"><option value="full">Only full</option><option value="speeds">Only with speeds</option><option value="all">All</option></select></label>
       <label>Context<select id="reports-context"><option value="">Any</option><option value="32k">Up to 32K</option><option value="128k">Up to 128K</option><option value="256k">Up to 256K</option><option value="1m">Up to 1M</option><option value="over">Over 1M</option></select></label>
@@ -69,6 +69,7 @@
 <footer class="wrap">
   <p>Data: <a href="data.json">data.json</a>, built from <code>results/</code> by <code>tools/build_site.py</code>. MIT licensed.</p>
 </footer>
+<script src="engine.js"></script>
 <script src="insights.js"></script>
 <script src="overview.js"></script>
 <script src="community.js"></script>

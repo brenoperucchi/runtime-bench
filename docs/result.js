@@ -199,7 +199,7 @@
     var s5 = section("Machine, engine and model", "The hardware fields are declared by the person who ran the benchmark; the engine and model fields come from the server or from the same declaration.");
     var grid = el("div", null, "grid3");
     var blocks = [["Machine (declared)", kv(Object.assign({ gpu: gpus }, m), [["gpu", "GPU"], ["cpu", "CPU"], ["cores", "Cores"], ["ram_gb", "RAM (GB)"], ["ram_type", "RAM type"], ["ram_speed_mts", "RAM speed (MT/s)"], ["os", "OS"], ["driver", "Driver"], ["cuda", "CUDA"], ["hip", "HIP"], ["cpu_isa", "CPU instructions"], ["machine_id", "Machine id"]])],
-      ["Engine", kv(e, [["version", "Version"], ["commit", "Commit"], ["backend", "Backend"], ["build_info", "Build"], ["binary_sha256", "Binary SHA-256"], ["source", "Source"]])],
+      ["Engine", kv(Object.assign({ name: BenchEngine.nameOf(e.build_info || doc.build_info) }, e), [["name", "Name"], ["version", "Version"], ["commit", "Commit"], ["backend", "Backend"], ["build_info", "Build"], ["binary_sha256", "Binary SHA-256"], ["source", "Source"]])],
       ["Model", kv(mo, [["family", "Family"], ["quant", "Quantization"], ["file", "File"], ["n_ctx", "Context"], ["repo", "Repository"], ["storage", "Storage"], ["mtp", "MTP"], ["expert_profile", "Expert profile"]])]];
     blocks.forEach(function (b) { if (b[1]) { var d = el("div"); put(d, el("h3", b[0]), b[1]); grid.append(d); } });
     s5.append(grid);

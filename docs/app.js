@@ -12,7 +12,7 @@
     if (typeof BenchOverview !== "undefined") { $("cards").innerHTML = BenchOverview.kpi(rows); return; }
     var perf = rows.filter(function (r) { return r.status !== "failed"; });
     var failed = rows.length - perf.length;
-    var items = [[rows.length, "results"], [uniq(rows, "gpu").length, "GPU models"], [uniq(rows, "engine").length, "engine versions"], [failed, "failed runs"]];
+    var items = [[rows.length, "results"], [uniq(rows, "gpu").length, "GPU models"], [uniq(rows, "engine_label").length, "engine builds"], [failed, "failed runs"]];
     $("cards").innerHTML = items.map(function (i) { return '<div class="card"><b>' + esc(i[0]) + "</b><span>" + esc(i[1]) + "</span></div>"; }).join("");
   }
 
@@ -124,7 +124,7 @@
       return d[0] === "status" || d[0] === "gpu" || d[0] === "model" || d[0] === "quant" || d[0] === "engine" || uniq(rows, d[0]).length > 0;   // the optional filters appear only when some result declares them
     });
     $("filters").innerHTML = defs.map(function (d) {
-      var opts = d[0] === "status" ? ["ok", "warnings"] : uniq(rows, d[0]);
+      var opts = d[0] === "status" ? ["ok", "warnings"] : uniq(rows, d[0] === "engine" ? "engine_label" : d[0]);
       return '<label>' + d[1] + '<select data-key="' + d[0] + '"><option value="">All</option>' +
         opts.map(function (o) { return '<option value="' + esc(o) + '"' + (state.filters[d[0]] === o ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></label>";
     }).join("");
@@ -161,7 +161,7 @@
   function drawPerf() {
     var rows = state.rows.filter(function (r) {
       return r.status !== "failed" && (!state.filters.gpu || r.gpu === state.filters.gpu) && (!state.filters.model || r.model === state.filters.model) && (!state.filters.quant || r.quant === state.filters.quant) &&
-        (!state.filters.engine || r.engine === state.filters.engine) && (!state.filters.status || r.status === state.filters.status) &&
+        (!state.filters.engine || (r.engine_label || r.engine) === state.filters.engine) && (!state.filters.status || r.status === state.filters.status) &&
         (!state.filters.by || r.by === state.filters.by) && (!state.filters.machine_id || r.machine_id === state.filters.machine_id) &&
         (!state.filters.protocol || r.protocol === state.filters.protocol);
     });
@@ -169,14 +169,14 @@
     var maxDecode = Math.max.apply(null, rows.map(function (r) { return size(r, "medium", "decode_tps") || 0; }).concat([1]));
     var hasBy = state.rows.some(function (r) { return r.by; });
     // The same columns, in the same order, as the Community reports tab: the date, the engine version, the hardware, the quantisation and context, then the speeds.
-    var head = [["select", ""], ["date", "Date"], ["engine", "Engine", 0, "The engine version"], ["cpu", "CPU"], ["ram_gb", "RAM", 1], ["gpu", "GPU · VRAM"], ["quant", "Quant", 0, "The quantisation; hover a cell for the model it belongs to"], ["n_ctx", "Context", 1, "The context size the server ran with"],
+    var head = [["select", ""], ["date", "Date"], ["engine", "Engine", 0, "The engine name and version"], ["cpu", "CPU"], ["ram_gb", "RAM", 1], ["gpu", "GPU · VRAM"], ["quant", "Quant", 0, "The quantisation; hover a cell for the model it belongs to"], ["n_ctx", "Context", 1, "The context size the server ran with"],
       ["prompt_medium", "Medium", 1, "Prompt speed for the medium prompt (tokens per second)"], ["prompt_long", "Long", 1, "Prompt speed for the long prompt, in tokens per second"], ["prompt_xlong", "XLong", 1, "Prompt speed for the xlong prompt, in tokens per second"], ["decode", "Decode", 1, "Decode speed for the medium prompt, in tokens per second"]].concat(hasBy ? [["by", "By"]] : []);
     var h = "<thead><tr>" + head.map(function (c) { return '<th data-key="' + c[0] + '"' + (c[2] ? ' class="num"' : "") + (c[3] ? ' title="' + esc(c[3]) + '"' : "") + ">" + c[1] + (state.sort.key === c[0] ? (state.sort.dir > 0 ? " ▲" : " ▼") : "") + "</th>"; }).join("") + "</tr></thead>";
     var b = rows.map(function (r) {
       var dec = size(r, "medium", "decode_tps"); if (typeof dec !== "number") dec = null;
       return "<tr class='openable' title='Click for more details' data-id='" + esc(r.id) + "'><td class='pick-cell'><input type='checkbox' class='pick' data-id='" + esc(r.id) + "' aria-label='Select for comparison'" + (state.selected.indexOf(r.id) >= 0 ? " checked" : "") + "></td>" +
         "<td class='nowrap'>" + esc((r.date || "").slice(0, 10)) + "</td>" +
-        "<td class='strata'>" + esc(r.engine) + (r.engine_source && !/^official/i.test(r.engine_source) ? "<br><span class='pill warnings' title='" + esc(r.engine_source) + "'>custom build</span>" : "") + "</td>" +
+        "<td class='strata'>" + esc(r.engine_label || r.engine) + (r.engine_source && !/^official/i.test(r.engine_source) ? "<br><span class='pill warnings' title='" + esc(r.engine_source) + "'>custom build</span>" : "") + "</td>" +
         "<td>" + (r.cpu ? "<span class='cpu' title='" + esc(r.cpu) + "'>" + esc(String(r.cpu).replace(/\s*\(.*\)\s*$/, "")) + "</span>" : "–") + "</td><td class='num'>" + (r.ram_gb ? esc(fmt(r.ram_gb, 0)) + " GB" : "–") + "</td>" +
         "<td" + (r.gpu_full ? " title='" + esc(r.gpu_full) + "'" : "") + ">" + esc(r.gpu) + (r.vram_total_gb ? " <span class='hint'>×" + esc(r.gpu_count) + " " + esc(r.vram_total_gb) + " GB</span>" : (r.vram_gb ? " <span class='hint'>" + esc(r.vram_gb) + " GB</span>" : "") + (r.gpu_other > 0 ? " <span class='hint'>+" + esc(r.gpu_other) + "</span>" : r.gpu_count > 1 ? " <span class='hint'>×" + esc(r.gpu_count) + "</span>" : "")) +
         (r.protocol === "standard-v2" || r.protocol === "standard-v3" ? "<br><span class='hint'>" + (r.protocol === "standard-v3" ? "v3 " : "v2 ") + esc(r.suite) + "</span>" + (r.speed_source === "stream" ? " <span class='pill warnings' title='Speeds come from the token stream, not from the engine timings, so they are not comparable with engine-timed results'>stream</span>" : "") + (r.host_relation && r.host_relation !== "same-host" ? " <span class='pill warnings' title='The client ran on another machine, so first-token times include the network'>" + esc(r.host_relation) + "</span>" : "") : "") +
@@ -234,12 +234,12 @@
     var failed = state.rows.filter(function (r) { return r.status === "failed"; });
     var byKind = {}, byEngine = {};
     failed.forEach(function (r) { var k = r.failure && r.failure.kind; byKind[k] = (byKind[k] || 0) + 1; });
-    state.rows.forEach(function (r) { var e = r.engine || "unknown"; byEngine[e] = byEngine[e] || { total: 0, failed: 0 }; byEngine[e].total++; if (r.status === "failed") byEngine[e].failed++; });
+    state.rows.forEach(function (r) { var e = r.engine_label || r.engine || "unknown"; byEngine[e] = byEngine[e] || { total: 0, failed: 0 }; byEngine[e].total++; if (r.status === "failed") byEngine[e].failed++; });
     var cardsHtml = Object.keys(byKind).sort().map(function (k) { return '<div class="card"><b>' + esc(byKind[k]) + "</b><span>" + esc(k) + "</span></div>"; }).join("");
     $("health-summary").innerHTML = cardsHtml || '<div class="card"><b>0</b><span>failures recorded</span></div>';
     var rowsHtml = failed.map(function (r) {
       return "<tr><td><span class='pill failed'>" + esc(r.failure && r.failure.kind) + "</span></td><td>" + esc(r.failure && r.failure.where) + "</td><td>" + esc(r.gpu) + "</td><td>" + esc(r.model) +
-        "</td><td>" + esc(r.engine) + "</td><td>" + esc(r.config_id) + "</td><td>" + esc((r.date || "").slice(0, 10)) + "</td><td><a href='result.html?id=" + encodeURIComponent(r.id) + "'>details</a></td></tr>";
+        "</td><td>" + esc(r.engine_label || r.engine) + "</td><td>" + esc(r.config_id) + "</td><td>" + esc((r.date || "").slice(0, 10)) + "</td><td><a href='result.html?id=" + encodeURIComponent(r.id) + "'>details</a></td></tr>";
     }).join("");
     var eng = Object.keys(byEngine).sort().map(function (e) { return "<tr><td>" + esc(e) + "</td><td class='num'>" + byEngine[e].total + "</td><td class='num'>" + byEngine[e].failed + "</td></tr>"; }).join("");
     $("health").innerHTML = "<thead><tr><th>Failure</th><th>Where</th><th>GPU</th><th>Model</th><th>Engine</th><th>Config</th><th>Date</th><th></th></tr></thead><tbody>" +

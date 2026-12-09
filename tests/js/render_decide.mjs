@@ -27,7 +27,7 @@ const sandbox = {
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-for (const f of ["scoreboard.js", "decide-logic.js", "decide.js"]) vm.runInContext(readFileSync(dir + "/" + f, "utf8"), sandbox);
+for (const f of ["scoreboard.js", "engine.js", "decide-logic.js", "decide.js"]) vm.runInContext(readFileSync(dir + "/" + f, "utf8"), sandbox);
 const wait = () => new Promise((r) => setTimeout(r, 50));
 await wait();
 const ids = ["status", "subtitle", "warnings", "verdict", "identity", "speed", "needle", "quality"];

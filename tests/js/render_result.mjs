@@ -28,6 +28,7 @@ const document = {
 };
 const sandbox = { document, console, location: { search: "?id=results/x.result.json" }, URLSearchParams, fetch: async (u) => ({ ok: true, json: async () => (u === "data.json" ? { results: [] } : doc) }), setTimeout, Promise };
 vm.createContext(sandbox);
+vm.runInContext(readFileSync(pagePath.replace(/[^\/]*$/, "engine.js"), "utf8"), sandbox);
 vm.runInContext(readFileSync(pagePath, "utf8"), sandbox);
 await new Promise((r) => setTimeout(r, 50));
 console.log(JSON.stringify({ title: get("title").textContent, status: get("status").textContent, cards: get("cards").kids.map((c) => c.textContent + (c.title ? " [" + c.title + "]" : "")), sections: get("sections").lines() }));

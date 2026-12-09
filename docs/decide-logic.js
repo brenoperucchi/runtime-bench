@@ -113,7 +113,7 @@
 
   function identity(d) {
     var m = d.model || {}, e = d.engine || {}, mc = d.machine || {};
-    return { model: m.family || null, quant: m.quant || null, engine: e.version || null, config_id: (d.config || {}).config_id || null,
+    return { model: m.family || null, quant: m.quant || null, engine: (root.BenchEngine || (typeof require !== "undefined" ? require("./engine.js") : { ofDoc: function () { return e.version || null; } })).ofDoc(d) || null, config_id: (d.config || {}).config_id || null,
       machine: mc.machine_id || null, gpus: (mc.gpus || []).map(function (g) { return g.name; }).join(", ") || null, speed_source: speedSource(d) || "engine" };
   }
   function warnings(a, b) {

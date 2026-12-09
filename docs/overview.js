@@ -32,7 +32,7 @@
       [fmt(s.machines, 0), "machines", fmt(s.gpus, 0) + " GPU model" + (s.gpus === 1 ? "" : "s")],
       [fmt(s.engines.length, 0), "engine versions", eng],
       [fmt(s.contributors.length, 0), "contributors", "Thank you: see who ran runtime-bench", "contributors.html"],
-      [latest ? esc(String(latest.date || "").slice(0, 10)) : "–", "latest", latest ? latest.gpu + " · " + latest.engine : ""],
+      [latest ? esc(String(latest.date || "").slice(0, 10)) : "–", "latest", latest ? latest.gpu + " · " + (latest.engine_label || latest.engine) : ""],
       [fmt(s.failed, 0), "failed runs", "listed in the Health tab"]
     ];
     return items.map(function (i) {
@@ -96,7 +96,7 @@
     pts.forEach(function (p) {
       var r = p.row, m = mc[p.machine], cx = X(p.x), cy = Y(p.y), v2 = r.protocol === "standard-v2" || r.protocol === "standard-v3";
       var shape = v2 ? "<rect class='dot " + m.cls + "' x='" + (cx - 6) + "' y='" + (cy - 6) + "' width='12' height='12' transform='rotate(45 " + cx + " " + cy + ")'/>" : "<circle class='dot " + m.cls + "' cx='" + cx + "' cy='" + cy + "' r='6.5'/>";
-      g += "<a href='" + esc(link(r.id)) + "'>" + shape + "<title>" + esc(m.label + " · " + (r.model || "") + " " + (r.quant || "") + " · engine " + r.engine + " · " + r.protocol + (r.by ? " · by " + r.by : "")) + "\n" + fmt(p.x, 0) + " tok/s prompt, " + fmt(p.y, 1) + " tok/s decode</title></a>";
+      g += "<a href='" + esc(link(r.id)) + "'>" + shape + "<title>" + esc(m.label + " · " + (r.model || "") + " " + (r.quant || "") + " · engine " + (r.engine_label || r.engine) + " · " + r.protocol + (r.by ? " · by " + r.by : "")) + "\n" + fmt(p.x, 0) + " tok/s prompt, " + fmt(p.y, 1) + " tok/s decode</title></a>";
     });
     var clusters = {};
     pts.forEach(function (p) { var c = clusters[p.machine] = clusters[p.machine] || { n: 0, x: 0, y: 0 }; c.n++; c.x += X(p.x); c.y += Y(p.y); });
@@ -138,11 +138,11 @@
   };
   var proto = function (r) { return String(r.protocol || "").replace(/^standard-/, ""); };
   // the version, and the binary when two builds share one version number
-  var tag = function (r, other) { return esc(r.engine) + (other && other.engine === r.engine && r.binary ? " <small>[" + esc(r.binary) + "]</small>" : ""); };
+  var tag = function (r, other) { return esc(r.engine_label || r.engine) + (other && other.engine === r.engine && r.binary ? " <small>[" + esc(r.binary) + "]</small>" : ""); };
   // "0.1.43.1 → 0.1.44"; two builds that share a version number are told apart on a second line by their binary
   var arrow = function (p) {
     var same = p.a.engine === p.b.engine && (p.a.binary || p.b.binary);
-    return "<span class='nw'>" + esc(p.a.engine) + " → " + esc(p.b.engine) + "</span>" + (same ? "<br><small>" + esc(p.a.binary || "?") + " → " + esc(p.b.binary || "?") + "</small>" : "");
+    return "<span class='nw'>" + esc(p.a.engine_label || p.a.engine) + " → " + esc(p.b.engine_label || p.b.engine) + "</span>" + (same ? "<br><small>" + esc(p.a.binary || "?") + " → " + esc(p.b.binary || "?") + "</small>" : "");
   };
   var val = function (v) { return v === true ? "" : " " + esc(v); };
 
@@ -184,7 +184,7 @@
 
   // One row per pair: what changed, then the change in each measure.
   function pairRow(p, mc, withMachine) {
-    var what = p.kind === "config" ? "engine " + esc(p.a.engine) + " · configuration changed" : arrow(p);
+    var what = p.kind === "config" ? "engine " + esc(p.a.engine_label || p.a.engine) + " · configuration changed" : arrow(p);
     var note = p.kind === "mixed" ? " <span class='pill warnings' title='The engine build and the configuration both changed, so these numbers do not say which of the two moved them.'>build and configuration</span>" : "";
     var who = withMachine ? "<br><small>" + esc((mc[p.machine] || { label: "machine" }).label) + "</small>" : "";
     var cells = I.metricsOf(p.set).map(function (m) {
@@ -238,7 +238,7 @@
       }).join("");
       var sec = g.machines.filter(function (x) { return x.long_seconds !== null; }).map(function (x) { return "<b>" + fmt(x.long_seconds, 1) + " s</b> on " + esc(mc[x.machine].label); }).join(", ");
       var diff = g.differs.length ? " The " + esc(g.differs.join(" and ")) + " differ between these results, so this is not a controlled comparison." : "";
-      if (g.differs.indexOf("engine build") >= 0) diff += " Engine: " + g.machines.map(function (x) { return esc(mc[x.machine].label) + " " + esc(x.row.engine) + (x.row.binary ? " [" + esc(x.row.binary) + "]" : ""); }).join(", ") + ".";
+      if (g.differs.indexOf("engine build") >= 0) diff += " Engine: " + g.machines.map(function (x) { return esc(mc[x.machine].label) + " " + esc(x.row.engine_label || x.row.engine) + (x.row.binary ? " [" + esc(x.row.binary) + "]" : ""); }).join(", ") + ".";
       return "<div class='same'><h3>" + esc(g.model) + " " + esc(g.quant) + " <span class='hint'>engine " + esc(g.engine) + " · " + esc(g.protocol) + "</span></h3><div class='grid3'>" + cols + "</div>" +
         (sec && g.long_tokens ? "<p>A long prompt of about " + fmt(g.long_tokens, 0) + " tokens is read in " + sec + ".</p>" : "") +
         "<p class='hint'>Same model, quantisation and protocol; the latest result of each machine, on the engine build most machines share.<span>" + diff + "</span></p></div>";
