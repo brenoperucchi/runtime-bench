@@ -24,16 +24,18 @@ class El {
   walk(f) { f(this); this.children.forEach((c) => c.walk(f)); }
 }
 const els = {};
+const handlers = {};                                          // document events: theme.js fires themechange, the pages listen
+const store = { ...(cfg.stored ? { "runtime-bench-theme": cfg.stored } : {}) };     // a fake localStorage, so a saved choice can be given and read back
 let url = null, filePicked = 0;
 const nav = new El("nav"), docEl = new El("html");
 const document = {
   getElementById: (id) => (els[id] ||= new El(id)), createElement: (t) => new El(t), createElementNS: (_n, t) => new El(t), createTextNode: (t) => Object.assign(new El("#text"), { _text: t }),
-  title: "", documentElement: docEl, querySelector: (q) => (q === "nav" ? nav : null),
+  title: "", documentElement: docEl, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }, dispatchEvent: (e) => { (handlers[e.type] || []).forEach((f) => f(e)); return true; }, querySelector: (q) => (q === "nav" ? nav : null),
 };
 const json = (o) => ({ ok: true, json: async () => o });
 const sandbox = {
-  document, console, URLSearchParams, Promise, setTimeout,
-  matchMedia: () => ({ matches: true }),                       // a dark system must not change the page
+  document, console, URLSearchParams, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
+  localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, Promise, setTimeout,
   location: { search: cfg.search, pathname: "/index.html" },
   history: { replaceState: (_s, _t, u) => { url = u; } },
   BenchQuickValidator: () => Promise.resolve({ gate: validator.gate, schema }),     // the real public validator, without the browser's module import
@@ -41,7 +43,7 @@ const sandbox = {
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-for (const f of ["scoreboard.js", "engine.js", "quick-logic.js", "quick.js"]) vm.runInContext(readFileSync(dir + "/" + f, "utf8"), sandbox);
+for (const f of ["theme.js", "scoreboard.js", "engine.js", "quick-logic.js", "quick.js"]) vm.runInContext(readFileSync(dir + "/" + f, "utf8"), sandbox);
 const wait = () => new Promise((r) => setTimeout(r, 60));
 await wait();
 const fakeFile = (f) => ({ name: f.name, size: f.size ?? f.text.length, text: async () => f.text });
@@ -77,7 +79,7 @@ document.getElementById("chart").walk((n) => { if (n.tag === "svg") svgLabel = [
 const usedTags = [];
 for (const k of Object.keys(els)) els[k].walk((n) => usedTags.push(n.tag));
 console.log(JSON.stringify({
-  theme: docEl.dataset.theme, toggleLabel: (nav.children.find((c) => c.className === "theme-toggle") || {})._text,
+  theme: docEl.dataset.theme, stored: store["runtime-bench-theme"] ?? null, toggleLabel: (nav.children.find((c) => c.className === "theme-toggle") || {})._text,
   text: Object.fromEntries(ids.map((i) => [i, document.getElementById(i).textContent])),
   hidden: Object.fromEntries(ids.map((i) => [i, document.getElementById(i).hidden])),
   url, finderList, finderOpen: "open" in document.getElementById("finder").attrs, bars, titles, ticks, unit, svgLabel, list,

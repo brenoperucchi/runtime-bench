@@ -274,8 +274,8 @@ class DecideLogic(unittest.TestCase):
 class RenderedDecidePage(unittest.TestCase):
     A, B = "results/a.result.json", "results/b.result.json"
 
-    def render(self, a, b, search=None, change=None, dark=False, toggle=False):
-        cfg = {"search": search if search is not None else f"?a={self.A}&b={self.B}", "files": {self.A: a, self.B: b}, "dark": dark, "toggle": toggle}
+    def render(self, a, b, search=None, change=None, dark=False, toggle=False, stored=None):
+        cfg = {"search": search if search is not None else f"?a={self.A}&b={self.B}", "files": {self.A: a, self.B: b}, "dark": dark, "toggle": toggle, "stored": stored}
         if change:
             cfg["change"] = change
         r = subprocess.run([NODE, str(ROOT / "tests" / "js" / "render_decide.mjs"), str(ROOT / "docs"), json.dumps(cfg)], capture_output=True, text=True, timeout=30)
@@ -336,20 +336,21 @@ class RenderedDecidePage(unittest.TestCase):
         self.assertIn("b is not a valid result id", both["text"]["status"])
         self.assertNotIn("a is not a valid", both["text"]["status"])
 
-    def test_the_theme_lives_in_the_url_and_the_same_url_renders_the_same(self):
-        out = self.render(result(), result(), search=f"?a={self.A}&b={self.B}&theme=dark")
-        self.assertEqual(out["theme"], "dark")
-        self.assertIn("theme=dark", out["url"])
-        self.assertEqual(self.render(result(), result(), search=f"?a={self.A}&b={self.B}&theme=light", dark=True)["theme"], "light")   # the URL beats the system
-        self.assertEqual(self.render(result(), result(), dark=True)["theme"], "dark")                     # no theme in the URL: follow the system
-        self.assertEqual(self.render(result(), result(), dark=False)["theme"], "light")
-        self.assertNotIn("theme=", self.render(result(), result(), dark=True)["url"])
-        out = self.render(result(), result(), dark=False, toggle=True)                                 # the toggle writes the choice to the address
-        self.assertEqual(out["theme"], "dark")
-        self.assertTrue(out["url"].endswith("&theme=dark"), out["url"])
-        self.assertEqual(out["toggleLabel"], "Light mode")
-        html = (ROOT / "docs" / "decide.html").read_text()
-        self.assertNotIn("theme.js", html)                                                          # the shared selector would make one URL render two ways
+    def test_the_theme_is_dark_by_default_saved_by_the_button_and_overridden_by_the_url(self):
+        r = result()
+        self.assertEqual(self.render(r, r)["theme"], "dark")                                          # nothing saved: dark
+        self.assertEqual(self.render(r, r, dark=False)["theme"], "dark")                              # the system preference is ignored
+        self.assertEqual(self.render(r, r, stored="light")["theme"], "light")                         # the saved choice
+        out = self.render(r, r, search=f"?a={self.A}&b={self.B}&theme=light", stored="dark")
+        self.assertEqual((out["theme"], out["stored"]), ("light", "dark"))                            # the address wins and is not saved
+        self.assertNotIn("theme=", self.render(r, r)["url"])
+        out = self.render(r, r, toggle=True)                                                          # the button saves the choice, not the address
+        self.assertEqual((out["theme"], out["stored"], out["toggleLabel"]), ("light", "light", "Dark mode"))
+        self.assertNotIn("theme=", out["url"])
+        out = self.render(r, r, search=f"?a={self.A}&b={self.B}&theme=dark", toggle=True)             # a theme already in the address follows the button
+        self.assertEqual((out["theme"], out["stored"]), ("light", "light"))
+        self.assertTrue(out["url"].endswith("&theme=light"), out["url"])
+        self.assertIn('src="theme.js"', (ROOT / "docs" / "decide.html").read_text())                   # the shared script, in <head>
 
     def test_the_page_shows_an_inconclusive_verdict_and_its_reasons(self):
         a, b = result(), result()

@@ -311,15 +311,31 @@ class QuickPage(unittest.TestCase):
         out = self.render({}, "?ids=" + IDS[0])                      # file missing on the site
         self.assertIn("could not be loaded", out["text"]["subtitle"])
 
-    def test_theme_is_light_by_default_and_follows_only_the_url(self):
+    def test_theme_is_dark_by_default_saved_by_the_button_and_overridden_by_the_url(self):
         f = {IDS[0]: trim(real(V2))}
-        self.assertEqual(self.render(f, f"?ids={IDS[0]}")["theme"], "light")          # the fake system is dark
+        self.assertEqual(self.render(f, f"?ids={IDS[0]}")["theme"], "dark")                  # nothing saved: dark
+        self.assertEqual(self.render(f, f"?ids={IDS[0]}", stored="light")["theme"], "light")   # the saved choice
+        out = self.render(f, f"?ids={IDS[0]}&theme=light", stored="dark")
+        self.assertEqual((out["theme"], out["stored"]), ("light", "dark"))                   # the address wins and is not saved
         self.assertNotIn("theme=", self.render(f, f"?ids={IDS[0]}")["url"])
-        self.assertEqual(self.render(f, f"?ids={IDS[0]}&theme=dark")["theme"], "dark")
-        out = self.render(f, f"?ids={IDS[0]}", toggle=True)
-        self.assertEqual(out["theme"], "dark")
-        self.assertTrue(out["url"].endswith("&theme=dark"), out["url"])
-        self.assertNotIn("theme.js", (ROOT / "docs" / "index.html").read_text())
+        out = self.render(f, f"?ids={IDS[0]}", toggle=True)                                  # the button saves, the address stays clean
+        self.assertEqual((out["theme"], out["stored"]), ("light", "light"))
+        self.assertNotIn("theme=", out["url"] or "")
+        out = self.render(f, f"?ids={IDS[0]}&theme=dark", toggle=True)                       # a theme already in the address follows the button
+        self.assertEqual((out["theme"], out["stored"]), ("light", "light"))
+        self.assertTrue(out["url"].endswith("&theme=light"), out["url"])
+        html = (ROOT / "docs" / "index.html").read_text()
+        self.assertLess(html.index('src="theme.js"'), html.index('href="style.css"'))         # applied before the page paints
+        for src in ("quick.js", "quick-logic.js"):
+            self.assertNotIn("localStorage", (ROOT / "docs" / src).read_text())
+
+    def test_the_saved_choice_reaches_the_next_page(self):
+        f = {IDS[0]: trim(real(V2))}
+        saved = self.render(f, f"?ids={IDS[0]}", toggle=True)["stored"]                      # choose light on the Quick view
+        self.assertEqual(saved, "light")
+        cfg = {"search": "", "files": {}, "dark": True, "toggle": False, "stored": saved}
+        r = subprocess.run([NODE, str(ROOT / "tests" / "js" / "render_decide.mjs"), str(ROOT / "docs"), json.dumps(cfg)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(json.loads(r.stdout)["theme"], "light")                             # the A/B page opens in light
 
     def test_a_failed_result_shows_a_warning(self):
         d = trim(real(V2))

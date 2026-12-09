@@ -11,18 +11,8 @@
 
   var state = D.parseParams(location.search), docs = { a: null, b: null }, token = 0;
 
-  // The theme is part of the URL (theme=light|dark); without it the page follows the system. The shared theme.js is not loaded here, so the same URL always draws the same way.
-  function systemTheme() { try { return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch (e) { return "light"; } }
-  var effectiveTheme = function () { return state.theme || systemTheme(); };
-  function applyTheme() { if (document.documentElement) document.documentElement.dataset.theme = effectiveTheme(); }
-  function themeButton() {
-    var nav = document.querySelector && document.querySelector("nav");
-    if (!nav) return;
-    var b = el("button", null, "theme-toggle"); b.type = "button";
-    function paint() { var dark = effectiveTheme() === "dark"; b.textContent = dark ? "Light mode" : "Dark mode"; b.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode"); }
-    b.addEventListener("click", function () { state.theme = effectiveTheme() === "dark" ? "light" : "dark"; writeUrl(); applyTheme(); paint(); });
-    paint(); nav.append(b);
-  }
+  // The theme itself belongs to theme.js (saved choice, dark by default). A ?theme= already in the address is kept in step with the button, nothing more.
+  document.addEventListener("themechange", function (ev) { if (state.theme) { state.theme = ev.detail; writeUrl(); } });
 
   function writeUrl() {
     try { history.replaceState(null, "", location.pathname + D.buildSearch(state)); } catch (e) { /* file:// */ }
@@ -150,8 +140,6 @@
   $("in-b").addEventListener("change", onId("b", $("in-b")));
   $("in-floor").addEventListener("change", onNum("floor", $("in-floor"), D.DEFAULT_FLOOR));
   $("in-x").addEventListener("change", onNum("x", $("in-x"), D.DEFAULT_X));
-  applyTheme();
-  themeButton();
   writeUrl();
   load();
 })();

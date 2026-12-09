@@ -16,17 +16,8 @@
   var sel = state.errors.length ? [] : state.ids.slice();      // ordered selection: published ids and local ids; the first is the default baseline
   var rows = [], cache = {}, locals = [], localSeq = 0, docs = [], token = 0, statuses = [], validator = null;
 
-  // The theme is part of the URL (theme=light|dark) and light is the default, so one URL draws the same on every machine. The shared theme.js is not loaded here.
-  var effectiveTheme = function () { return state.theme || "light"; };
-  function applyTheme() { if (document.documentElement) document.documentElement.dataset.theme = effectiveTheme(); }
-  function themeButton() {
-    var nav = document.querySelector && document.querySelector("nav");
-    if (!nav) return;
-    var b = el("button", null, "theme-toggle"); b.type = "button";
-    function paint() { var dark = effectiveTheme() === "dark"; b.textContent = dark ? "Light mode" : "Dark mode"; b.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode"); }
-    b.addEventListener("click", function () { state.theme = effectiveTheme() === "dark" ? "light" : "dark"; writeUrl(); applyTheme(); paint(); });
-    paint(); nav.append(b);
-  }
+  // The theme itself belongs to theme.js (saved choice, dark by default). A ?theme= already in the address is kept in step with the button, nothing more.
+  document.addEventListener("themechange", function (ev) { if (state.theme) { state.theme = ev.detail; writeUrl(); } });
   var isDefault = false;      // the page chose the selection itself: the address stays as it was, only the user's own clicks write ids
   function writeUrl() {
     var s = isDefault ? { by: state.by, theme: state.theme, all: state.all } : state;
@@ -342,8 +333,6 @@
   ["dragenter", "dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.className = "q-drop over"; }); });
   ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.className = "q-drop"; }); });
   drop.addEventListener("drop", function (e) { loadFiles(e.dataTransfer && e.dataTransfer.files); });
-  applyTheme();
-  themeButton();
   renderList();
   fetchJson("data.json").then(function (d) { rows = Array.isArray(d.results) ? d.results : []; }, function () { rows = []; }).then(function () {
     if (!sel.length && !state.errors.length) {       // nothing asked for in the address: open with a sensible pick instead of an empty page
