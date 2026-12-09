@@ -138,6 +138,51 @@ class QuickLogic(unittest.TestCase):
         out = call("Q.problems(d)", d=d)
         self.assertEqual(len(out), 2)
 
+    def test_selection_order_limit_and_local_ids_stay_out_of_the_link(self):
+        t = lambda sel, id_, on: call("Q.toggleSelection(sel, id, on)", sel=sel, id=id_, on=on)
+        self.assertEqual(t([], "a", True), {"sel": ["a"], "refused": False})
+        self.assertEqual(t(["a", "b"], "c", True)["sel"], ["a", "b", "c"])           # the order of selection is kept: the first is the baseline
+        self.assertEqual(t(["a", "b", "c"], "d", True), {"sel": ["a", "b", "c"], "refused": True})
+        self.assertEqual(t(["a", "b", "c"], "b", False)["sel"], ["a", "c"])
+        self.assertEqual(call("Q.publishedIds(sel)", sel=[IDS[0], "local:1", IDS[1]]), IDS[:2])
+        s = call("Q.buildSearch({ids: ids, base: 'local:1', metric: 'decode_tps'})", ids=IDS[:2])
+        self.assertNotIn("local", s)
+        self.assertNotIn("base=", s)
+
+    def test_sidebar_search_filters_label_protocol_date_and_machine(self):
+        rows = [
+            {"id": IDS[0], "label": "debian-5090-iq3s", "protocol": "standard-v2", "suite": "full", "date": "2026-11-15T10:00:00", "machine_id": "i7-5090"},
+            {"id": IDS[1], "label": "3xv100-q6", "protocol": "standard-v1", "date": "2026-10-21T10:00:00", "machine_id": "xeon-v100"},
+        ]
+        f = lambda q: call("Q.filterEntries(rows.map(Q.entryOfRow), q).map(e => e.label)", rows=rows, q=q)
+        self.assertEqual(f(""), ["debian-5090-iq3s", "3xv100-q6"])
+        self.assertEqual(f("5090"), ["debian-5090-iq3s"])
+        self.assertEqual(f("STANDARD-V1"), ["3xv100-q6"])
+        self.assertEqual(f("2026-10-21"), ["3xv100-q6"])
+        self.assertEqual(f("xeon v100"), ["3xv100-q6"])
+        self.assertEqual(f("nothing like this"), [])
+
+    def test_chart_scale_is_proportional_from_zero(self):
+        sc = call("(() => { const s = Q.chartScale(87, 300); return {top: s.top, ticks: s.ticks, h: [0, 25, 50, 100].map(s.height)}; })()")
+        self.assertEqual(sc["ticks"][0], 0)
+        self.assertEqual(sc["ticks"][-1], sc["top"])
+        self.assertGreaterEqual(len(sc["ticks"]), 4)
+        self.assertEqual(sc["h"][0], 0)
+        self.assertAlmostEqual(sc["h"][2], 2 * sc["h"][1])
+        self.assertAlmostEqual(sc["h"][3], 300 * 100 / sc["top"])
+
+    def test_inspect_local_accepts_a_valid_file_and_names_the_first_problem_of_a_bad_one(self):
+        gate = "(doc) => (doc.sizes ? [] : ['sizes is missing', 'another'])"
+        run = lambda name, text, known=(): node(f"const Q = require({json.dumps(LOGIC)}); const gate = {gate}; console.log(JSON.stringify(Q.inspectLocal({json.dumps(name)}, {json.dumps(text)}, gate, null, {json.dumps(list(known))})));")
+        good = run("a.result.json", json.dumps({"sizes": {}, "validity": {"status": "warnings"}}))
+        self.assertEqual((good["ok"], good["status"]), (True, "warnings"))
+        self.assertEqual(run("a.result.json", "{}")["problem"], "sizes is missing")
+        self.assertEqual(run("a.txt", "{}")["problem"], "the name does not end in .json")
+        self.assertEqual(run("a.json", "not json")["problem"], "this is not valid JSON")
+        self.assertEqual(run("a.json", "[1]")["problem"], "the file is not a result object")
+        same = json.dumps({"sizes": {}})
+        self.assertEqual(run("b.json", same, [same])["problem"], "this file is already loaded")
+
 
 @unittest.skipUnless(NODE, "node is not installed")
 class QuickPage(unittest.TestCase):
@@ -154,7 +199,7 @@ class QuickPage(unittest.TestCase):
         files = {IDS[0]: trim(real(V2)), IDS[1]: with_decode(trim(real(V2)), "chat", 1.0), IDS[2]: trim(real(V2))}
         out = self.render(files, f"?ids={','.join(IDS)}&metric=decode_tps")
         sizes = len(files[IDS[0]]["sizes"])
-        self.assertEqual(out["bars"], 3 * sizes)
+        self.assertEqual(len(out["bars"]), 3 * sizes)
         self.assertEqual(out["svgLabel"][1], "img")
         self.assertIn("Decode speed", out["svgLabel"][0])
         self.assertTrue(out["svgLabel"][2].startswith("0 0 "))
@@ -196,7 +241,7 @@ class QuickPage(unittest.TestCase):
     def test_v3_document_renders(self):
         out = self.render({IDS[0]: v3(trim(real(V2)))}, f"?ids={IDS[0]}")
         self.assertIn("standard-v3", out["text"]["cards"])
-        self.assertGreater(out["bars"], 0)
+        self.assertGreater(len(out["bars"]), 0)
         self.assertEqual(out["inputs"]["metric"], "prompt_tps")
         self.assertIn("metric=prompt_tps", out["url"])
         self.assertNotIn("base=", out["url"])                      # one result has no baseline to choose
@@ -215,7 +260,7 @@ class QuickPage(unittest.TestCase):
         self.assertNotIn("total_tps", shared["options"])
         self.assertIn("total_tps", every["options"])
         self.assertIn("all=1", every["url"])
-        toggled = self.render(files, f"?ids={IDS[0]},{IDS[1]}", changes=[["in-all", True]])
+        toggled = self.render(files, f"?ids={IDS[0]},{IDS[1]}", steps=[["shared", False]])
         self.assertIn("all=1", toggled["url"])
 
     def test_baseline_choice_lives_in_the_url(self):
@@ -229,7 +274,6 @@ class QuickPage(unittest.TestCase):
         self.assertIn("not a valid result id", out["text"]["status"])
         self.assertTrue(out["hidden"]["chart-panel"])
         self.assertIn("../etc/passwd", out["url"])
-        self.assertEqual(out["inputs"]["ids"], f"{IDS[0]},../etc/passwd")
         out = self.render({}, "?ids=" + IDS[0])                      # file missing on the site
         self.assertIn("could not be loaded", out["text"]["subtitle"])
 
@@ -262,6 +306,138 @@ class QuickPage(unittest.TestCase):
             self.assertNotIn("innerHTML", src)
             self.assertNotIn("insertAdjacentHTML", src)
             self.assertNotIn("outerHTML", src)
+
+    def test_chart_bars_are_proportional_and_the_tallest_reaches_the_top_tick(self):
+        out = self.render({IDS[0]: trim(real(V2)), IDS[1]: trim(real(V2B))}, f"?ids={IDS[0]},{IDS[1]}&metric=decode_tps")
+        bars = out["bars"]
+        self.assertTrue(bars)
+        base_y = max(b["y"] + b["h"] for b in bars)                              # every bar stands on the same zero line
+        for b in bars:
+            self.assertAlmostEqual(b["y"] + b["h"], base_y, places=6)
+        k = bars[0]["h"] / bars[0]["value"]
+        for b in bars:
+            self.assertAlmostEqual(b["h"] / b["value"], k, places=6)             # height is proportional to the value
+        top_tick = max(out["ticks"], key=lambda t: t["value"])
+        self.assertEqual(out["ticks"][0]["value"], 0)
+        self.assertAlmostEqual(out["ticks"][0]["y"], base_y, places=6)
+        tallest = min(bars, key=lambda b: b["y"])
+        self.assertLessEqual(top_tick["y"], tallest["y"])
+        self.assertLess(tallest["y"] - top_tick["y"], 0.35 * (base_y - top_tick["y"]))   # the top tick is the next round number above the tallest bar
+        self.assertEqual(out["unit"], "tok/s")
+        self.assertGreaterEqual(len(out["ticks"]), 4)
+
+    def test_the_bar_class_is_not_the_dashboard_inline_bar(self):
+        css = (ROOT / "docs" / "style.css").read_text()
+        self.assertIn(".bar { display: inline-block; height: 8px;", css)           # the dashboard rule that flattened the old bars
+        self.assertIn("qbar", (ROOT / "docs" / "quick.js").read_text())
+        self.assertNotIn('"bar b', (ROOT / "docs" / "quick.js").read_text())
+
+    def test_the_list_comes_from_data_json_and_ticking_writes_only_published_ids(self):
+        index = [{"id": IDS[0], "label": "first", "protocol": "standard-v1", "date": "2026-10-12T09:00:00", "machine_id": "box-a"},
+                 {"id": IDS[1], "label": "second", "protocol": "standard-v2", "suite": "full", "date": "2026-10-21T09:00:00", "machine_id": "box-b"}]
+        files = {IDS[0]: trim(real(V1)), IDS[1]: trim(real(V2))}
+        out = self.render(files, "", index=index)
+        self.assertEqual([e["id"] for e in out["list"]], IDS[:2])
+        self.assertIn("standard-v2 · full", out["listText"])
+        self.assertIn("box-b", out["listText"])
+        self.assertEqual(out["text"]["sel-count"], "0/3 selected")
+        out = self.render(files, "", index=index, steps=[["tick", IDS[1], True], ["tick", IDS[0], True]])
+        self.assertEqual((out["url"] or "").replace("/quick.html", "").split("&")[0], f"?ids={IDS[1]},{IDS[0]}")        # the order of the clicks is the order in the link
+        self.assertIn(f"base={IDS[1]}", out["url"])                                  # the first selected is the baseline
+        self.assertEqual(out["text"]["sel-count"], "2/3 selected")
+        out = self.render(files, "", index=index, steps=[["tick", IDS[1], True], ["tick", IDS[1], False]])
+        self.assertEqual((out["url"] or "").replace("/quick.html", ""), "")
+        self.assertTrue(out["hidden"]["chart-panel"])
+
+    def test_a_fourth_selection_is_refused_with_a_note(self):
+        four = [f"results/x{i}.result.json" for i in range(4)]
+        index = [{"id": i, "label": f"r{n}", "protocol": "standard-v2", "date": "2026-10-12", "machine_id": "m"} for n, i in enumerate(four)]
+        files = {i: trim(real(V2)) for i in four}
+        out = self.render(files, "", index=index, steps=[["tick", i, True] for i in four])
+        self.assertEqual(out["text"]["sel-count"], "3/3 selected")
+        self.assertIn("Three results at most", out["text"]["sel-note"])
+        self.assertEqual([e["id"] for e in out["list"] if e["checked"]], four[:3])
+        self.assertEqual((out["url"] or "").replace("/quick.html", "").split("&")[0], "?ids=" + ",".join(four[:3]))
+
+    def test_search_box_narrows_the_list(self):
+        index = [{"id": IDS[0], "label": "alpha-box", "protocol": "standard-v2", "date": "2026-10-12", "machine_id": "m"},
+                 {"id": IDS[1], "label": "beta-box", "protocol": "standard-v2", "date": "2026-10-12", "machine_id": "m"}]
+        out = self.render({}, "", index=index, steps=[["search", "beta"]])
+        self.assertEqual([e["id"] for e in out["list"]], [IDS[1]])
+        out = self.render({}, "", index=index, steps=[["search", "zzz"]])
+        self.assertEqual(out["list"], [])
+        self.assertIn("No result matches", out["listText"])
+
+    def local_file(self, name="mine.result.json", label=None):
+        d = real(V2B)
+        if label:
+            d["label"] = label
+        return {"name": name, "text": json.dumps(d)}
+
+    def test_a_valid_local_file_is_listed_marked_selectable_and_never_in_the_link(self):
+        out = self.render({IDS[0]: trim(real(V2))}, f"?ids={IDS[0]}", steps=[["load", [self.local_file()]]])
+        self.assertIn("mine.result.json ok", out["text"]["file-status"])
+        local = [e for e in out["list"] if e["id"].startswith("local:")]
+        self.assertEqual(len(local), 1)
+        self.assertIn("this browser only", out["listText"])
+        out = self.render({IDS[0]: trim(real(V2))}, f"?ids={IDS[0]}", steps=[["load", [self.local_file()]], ["tick", "local:1", True]])
+        self.assertEqual(out["text"]["sel-count"], "2/3 selected")
+        self.assertEqual((out["url"] or "").replace("/quick.html", "").split("&")[0], f"?ids={IDS[0]}")                  # only the published id is written
+        self.assertNotIn("local", out["url"])
+        self.assertIn("Local files are not part of the link", out["text"]["local-note"])
+        self.assertFalse(out["hidden"]["local-note"])
+        self.assertGreater(len(out["bars"]), 0)
+        self.assertIn("this browser only", out["text"]["cards"])
+        out = self.render({IDS[0]: trim(real(V2))}, f"?ids={IDS[0]}", steps=[["load", [self.local_file()]], ["tick", "local:1", True], ["base", "local:1"]])
+        self.assertNotIn("base=", out["url"])
+        self.assertNotIn("local", out["url"])
+
+    def test_local_file_only_selection_leaves_the_link_without_ids(self):
+        out = self.render({}, "", steps=[["load", [self.local_file()]], ["tick", "local:1", True]])
+        self.assertNotIn("ids=", out["url"] or "")
+        self.assertGreater(len(out["bars"]), 0)
+        self.assertFalse(out["hidden"]["chart-panel"])
+
+    def test_invalid_local_files_are_refused_with_a_reason(self):
+        bad = json.loads(self.local_file()["text"])
+        del bad["protocol"]
+        files = [{"name": "broken.result.json", "text": json.dumps(bad)}, {"name": "notes.txt", "text": "hello"}, {"name": "x.json", "text": "{oops"}]
+        out = self.render({}, "", steps=[["load", files]])
+        status = out["text"]["file-status"]
+        self.assertEqual(status.count("failed:"), 3)
+        self.assertIn("the name does not end in .json", status)
+        self.assertIn("this is not valid JSON", status)
+        self.assertEqual([e for e in out["list"] if e["id"].startswith("local:")], [])
+
+    def test_the_same_local_file_twice_is_an_inline_error(self):
+        f = self.local_file()
+        out = self.render({}, "", steps=[["load", [f]], ["load", [f]]])
+        self.assertIn("this file is already loaded", out["text"]["file-status"])
+        self.assertEqual(len([e for e in out["list"] if e["id"].startswith("local:")]), 1)
+        out = self.render({}, "", steps=[["drop", [f, f]]])
+        self.assertIn("this file is already loaded", out["text"]["file-status"])
+
+    def test_local_files_count_toward_the_limit_of_three(self):
+        files = [self.local_file(f"f{i}.result.json", label=f"mine-{i}") for i in range(4)]
+        out = self.render({}, "", steps=[["load", files]] + [["tick", f"local:{i}", True] for i in range(1, 5)])
+        self.assertEqual(out["text"]["sel-count"], "3/3 selected")
+        self.assertIn("Three results at most", out["text"]["sel-note"])
+
+    def test_a_hostile_local_label_is_text_everywhere(self):
+        f = self.local_file(label="<script>alert(1)</script>")
+        out = self.render({}, "", steps=[["load", [f]], ["tick", "local:1", True]])
+        self.assertIn("<script>alert(1)</script>", out["listText"])
+        self.assertIn("<script>alert(1)</script>", out["text"]["cards"])
+        self.assertIn("<script>alert(1)</script>", out["text"]["legend"])
+        self.assertTrue(any("<script>" in t for t in out["titles"]))
+        hostile_name = {"name": "<img src=x onerror=alert(1)>.json", "text": "nope"}
+        out = self.render({}, "", steps=[["load", [hostile_name]]])
+        self.assertIn("<img src=x onerror=alert(1)>.json", out["text"]["file-status"])
+        for f_ in ("quick.js", "quick-logic.js"):
+            src = (ROOT / "docs" / f_).read_text()
+            for bad in ("innerHTML", "insertAdjacentHTML", "outerHTML", "document.write", "localStorage", "sessionStorage"):
+                self.assertNotIn(bad, src)
+        self.assertNotIn("XMLHttpRequest", (ROOT / "docs" / "quick.js").read_text())
 
     def test_links_and_credit(self):
         html = (ROOT / "docs" / "quick.html").read_text()

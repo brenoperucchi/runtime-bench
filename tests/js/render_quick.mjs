@@ -1,59 +1,78 @@
-// Runs docs/quick.js with a minimal DOM. argv: docsDir, JSON {"search": "?ids=..", "files": {"results/x.result.json": {...}}, "change": ["in-metric", "decode_tps"], "toggle": true}.
-// Prints {"text": text per section, "hidden", "url": last history.replaceState URL, "inputs", "theme", "bars": rect.bar count, "svgLabel", "titles": bar tooltips, "options": metric options}.
+// Runs docs/quick.js with a minimal DOM. argv: docsDir, JSON config:
+//   {"search": "?ids=..", "files": {"results/x.result.json": {...}}, "index": [data.json rows], "steps": [...], "toggle": true}
+// steps: ["metric", v] | ["shared", bool] | ["base", v] | ["search", text] | ["tick", id, bool] | ["load", [{name, text, size?}]] | ["drop", [{...}]]
+// Prints text per section, hidden flags, the last history.replaceState URL, form values, the bars of the chart with their geometry, the list and the file statuses.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { pathToFileURL } from "node:url";
 
 const [dir, cfgJson] = process.argv.slice(2);
 const cfg = JSON.parse(cfgJson);
+const validator = await import(pathToFileURL(dir + "/validator.js").href);
+const schema = JSON.parse(readFileSync(dir + "/schema.json", "utf8"));
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this._text = ""; this.className = ""; this.hidden = false; this.value = ""; this.checked = false; this.listeners = {}; this.dataset = {}; this.attrs = {}; }
   setAttribute(k, v) { this.attrs[k] = v; if (k === "class") this.className = v; }
   get lastChild() { return this.children[this.children.length - 1]; }
   append(...c) { this.children.push(...c.map((x) => (typeof x === "string" ? Object.assign(new El("#text"), { _text: x }) : x))); }
   addEventListener(t, f) { this.listeners[t] = f; }
+  click() { if (this.listeners.click) this.listeners.click({ preventDefault() {} }); }
   set textContent(v) { this._text = String(v); this.children = []; }
   get textContent() { return [this._text, ...this.children.map((c) => c.textContent)].filter(Boolean).join(" "); }
   walk(f) { f(this); this.children.forEach((c) => c.walk(f)); }
 }
 const els = {};
-let url = null;
+let url = null, filePicked = 0;
 const nav = new El("nav"), docEl = new El("html");
 const document = {
   getElementById: (id) => (els[id] ||= new El(id)), createElement: (t) => new El(t), createElementNS: (_n, t) => new El(t), createTextNode: (t) => Object.assign(new El("#text"), { _text: t }),
   title: "", documentElement: docEl, querySelector: (q) => (q === "nav" ? nav : null),
 };
+const json = (o) => ({ ok: true, json: async () => o });
 const sandbox = {
   document, console, URLSearchParams, Promise, setTimeout,
   matchMedia: () => ({ matches: true }),                       // a dark system must not change the page
   location: { search: cfg.search, pathname: "/quick.html" },
   history: { replaceState: (_s, _t, u) => { url = u; } },
-  fetch: async (id) => (id in cfg.files ? { ok: true, json: async () => cfg.files[id] } : { ok: false, status: 404 }),
+  BenchQuickValidator: () => Promise.resolve({ gate: validator.gate, schema }),     // the real public validator, without the browser's module import
+  fetch: async (id) => (id === "data.json" ? (cfg.index ? json({ results: cfg.index }) : { ok: false, status: 404 }) : id in cfg.files ? json(cfg.files[id]) : { ok: false, status: 404 }),
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
 for (const f of ["scoreboard.js", "quick-logic.js", "quick.js"]) vm.runInContext(readFileSync(dir + "/" + f, "utf8"), sandbox);
-const wait = () => new Promise((r) => setTimeout(r, 50));
+const wait = () => new Promise((r) => setTimeout(r, 60));
 await wait();
-for (const ch of cfg.changes || []) {
-  const e = document.getElementById(ch[0]);
-  if (ch[0] === "in-all") e.checked = !!ch[1]; else e.value = ch[1];
-  e.listeners.change();
-  await wait();
+const fakeFile = (f) => ({ name: f.name, size: f.size ?? f.text.length, text: async () => f.text });
+const box = (id) => { let found = null; document.getElementById("result-list").walk((n) => { if (n.tag === "input" && n.attrs["data-id"] === id) found = n; }); return found; };
+for (const st of cfg.steps || []) {
+  const [kind, a, b] = st;
+  if (kind === "metric") { document.getElementById("in-metric").value = a; document.getElementById("in-metric").listeners.change(); }
+  else if (kind === "base") { document.getElementById("in-base").value = a; document.getElementById("in-base").listeners.change(); }
+  else if (kind === "shared") { const e = document.getElementById("in-shared"); e.checked = !!a; e.listeners.change(); }
+  else if (kind === "search") { document.getElementById("in-search").value = a; document.getElementById("in-search").listeners.input(); }
+  else if (kind === "tick") { const e = box(a); if (!e) throw new Error("no checkbox for " + a); e.checked = !!b; e.listeners.change(); }
+  else if (kind === "load") { document.getElementById("file").files = a.map(fakeFile); document.getElementById("file").listeners.change(); }
+  else if (kind === "drop") document.getElementById("drop").listeners.drop({ preventDefault() {}, dataTransfer: { files: a.map(fakeFile) } });
+  await wait(); await wait();
 }
 if (cfg.toggle) { nav.children.find((c) => c.className === "theme-toggle").listeners.click(); await wait(); }
-const ids = ["status", "subtitle", "notes", "cards", "chart-panel", "legend", "chart", "table-panel", "details"];
-const bars = [], titles = [];
-document.getElementById("chart").walk((n) => { if (n.tag === "rect" && /\bbar\b/.test(n.className)) { bars.push(n); titles.push(n.children[0].textContent); } });
-let svgLabel = null;
-document.getElementById("chart").walk((n) => { if (n.tag === "svg") svgLabel = [n.attrs["aria-label"], n.attrs.role, n.attrs.viewBox]; });
-const used = new Set();
+const ids = ["status", "subtitle", "notes", "cards", "chart-panel", "legend", "chart", "table-panel", "details", "sel-count", "sel-note", "local-note", "file-status", "chart-sub"];
+const bars = [], titles = [], ticks = [], list = [];
+document.getElementById("chart").walk((n) => {
+  if (n.tag === "path" && /\bqbar\b/.test(n.className)) { bars.push({ value: Number(n.attrs["data-value"]), y: Number(n.attrs["data-y"]), h: Number(n.attrs["data-h"]), result: Number(n.attrs["data-result"]), group: n.attrs["data-group"] }); titles.push(n.children[0].textContent); }
+  if (n.tag === "line" && n.attrs["data-tick"] !== undefined) ticks.push({ value: Number(n.attrs["data-tick"]), y: Number(n.attrs.y1) });
+});
+document.getElementById("result-list").walk((n) => { if (n.tag === "input") list.push({ id: n.attrs["data-id"], checked: n.checked }); });
+let svgLabel = null, unit = null;
+document.getElementById("chart").walk((n) => { if (n.tag === "svg") svgLabel = [n.attrs["aria-label"], n.attrs.role, n.attrs.viewBox]; if (n.tag === "text" && /axis-unit/.test(n.className)) unit = n._text; });
 const usedTags = [];
 for (const k of Object.keys(els)) els[k].walk((n) => usedTags.push(n.tag));
 console.log(JSON.stringify({
   theme: docEl.dataset.theme, toggleLabel: (nav.children.find((c) => c.className === "theme-toggle") || {})._text,
   text: Object.fromEntries(ids.map((i) => [i, document.getElementById(i).textContent])),
   hidden: Object.fromEntries(ids.map((i) => [i, document.getElementById(i).hidden])),
-  url, bars: bars.length, titles, svgLabel,
-  inputs: { ids: document.getElementById("in-ids").value, metric: document.getElementById("in-metric").value, base: document.getElementById("in-base").value, all: document.getElementById("in-all").checked },
+  url, bars, titles, ticks, unit, svgLabel, list,
+  inputs: { metric: document.getElementById("in-metric").value, base: document.getElementById("in-base").value, shared: document.getElementById("in-shared").checked },
   options: document.getElementById("in-metric").children.map((o) => o.attrs.value ?? o.value),
+  listText: document.getElementById("result-list").textContent,
 }));

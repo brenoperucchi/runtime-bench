@@ -45,7 +45,7 @@
     var q = new URLSearchParams();
     if (s.ids && s.ids.length) q.set("ids", s.ids.join(","));
     if (s.metric) q.set("metric", s.metric);
-    if (s.base && s.ids && s.ids.length > 1) q.set("base", s.base);
+    if (s.base && s.ids && s.ids.length > 1 && validId(s.base)) q.set("base", s.base);       // a local file is never part of the link
     if (s.all) q.set("all", "1");
     if (s.theme === "light" || s.theme === "dark") q.set("theme", s.theme);
     var out = q.toString().replace(/%2F/g, "/").replace(/%2C/g, ",");
@@ -130,6 +130,59 @@
     return { top: top, ticks: ticks };
   }
 
+  // ---- the result list, the selection and local files ----
+  var LOCAL_PREFIX = "local:", MAX_LOCAL_BYTES = 1000000;
+  var isLocalId = function (id) { return typeof id === "string" && id.indexOf(LOCAL_PREFIX) === 0; };
+  var publishedIds = function (sel) { return (sel || []).filter(function (id) { return !isLocalId(id); }); };
+  var LOCAL_NOTE = "Local files are not part of the link: opening the link elsewhere shows only the published results.";
+
+  // The list entry of a published row of data.json, or of a loaded document (local files and ids the index does not list).
+  function entryOfRow(r) {
+    return { id: r.id, label: r.label || r.id, protocol: r.protocol ? r.protocol + (r.suite ? " · " + r.suite : "") : "unknown", date: String(r.date || "").slice(0, 10), machine: r.machine_id || r.gpu_full || "", local: false };
+  }
+  function entryOfDoc(id, d, fallback, local) {
+    var p = (d && d.protocol) || {}, gpus = ((d && d.machine) || {}).gpus || [];
+    return { id: id, label: (d && d.label) ? String(d.label) : fallback, protocol: (p.id || "unknown") + (p.suite ? " · " + p.suite : ""),
+      date: String(((d && d.submission) || {}).date || "").slice(0, 10), machine: (d && d.machine && d.machine.id) || (gpus[0] && gpus[0].name ? String(gpus[0].name) : ""), local: !!local };
+  }
+  // Every word of the query must appear in the label, protocol, date, machine or id.
+  function filterEntries(entries, query) {
+    var words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return entries.slice();
+    return entries.filter(function (e) {
+      var hay = [e.label, e.protocol, e.date, e.machine, e.local ? "this browser only" : e.id].join(" ").toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    });
+  }
+  // Tick or untick one entry. Order is kept: the first selected is the default baseline. A fourth is refused, never silently replacing another.
+  function toggleSelection(sel, id, on) {
+    var i = sel.indexOf(id);
+    if (!on) return i < 0 ? { sel: sel.slice(), refused: false } : { sel: sel.slice(0, i).concat(sel.slice(i + 1)), refused: false };
+    if (i >= 0) return { sel: sel.slice(), refused: false };
+    if (sel.length >= MAX) return { sel: sel.slice(), refused: true };
+    return { sel: sel.concat([id]), refused: false };
+  }
+  // Check the text of one local file. gateFn(doc, schema) returns a list of problems (the public validator, docs/validator.js). knownTexts are the files already loaded.
+  function inspectLocal(name, text, gateFn, schema, knownTexts) {
+    var bad = function (reason) { return { ok: false, name: name, status: "failed", problem: reason, doc: null }; };
+    if (!/\.json$/i.test(String(name))) return bad("the name does not end in .json");
+    if (typeof text !== "string" || text.length > MAX_LOCAL_BYTES) return bad("the file is larger than 1 MB");
+    if ((knownTexts || []).indexOf(text) >= 0) return bad("this file is already loaded");
+    var doc;
+    try { doc = JSON.parse(text); } catch (e) { return bad("this is not valid JSON"); }
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) return bad("the file is not a result object");
+    var probs = gateFn(doc, schema);
+    if (probs.length) return bad(probs[0]);
+    var st = (doc.validity || {}).status;
+    return { ok: true, name: name, status: st === "warnings" ? "warnings" : st === "failed" ? "failed run" : "ok", problem: "", doc: doc };
+  }
+
+  // Chart scale: the axis starts at zero and ends at the top tick; a bar is as tall as its share of that top.
+  function chartScale(max, plotH, count) {
+    var ax = niceTicks(max, count || 5);
+    return { top: ax.top, ticks: ax.ticks, height: function (v) { return ax.top > 0 && isNum(v) ? Math.max(0, v) / ax.top * plotH : 0; } };
+  }
+
   // Deterministic number text (same on every machine): thousands separated by a comma.
   function fmt(v, digits) {
     if (!isNum(v)) return "–";
@@ -169,7 +222,8 @@
   var api = { ID_RX: ID_RX, MAX: MAX, DEFAULT_METRIC: DEFAULT_METRIC, SIZES: SIZES, METRICS: METRICS, BAND: BAND, validId: validId, metricDef: metricDef, parseParams: parseParams, buildSearch: buildSearch,
     speedSource: speedSource, protocolId: protocolId, mixedSources: mixedSources, mixedProtocols: mixedProtocols, valueOf: valueOf, groupsOf: groupsOf, groupLabel: groupLabel,
     availableMetrics: availableMetrics, resolveMetric: resolveMetric, resolveBase: resolveBase, change: change, delta: delta, model: model, niceTicks: niceTicks,
-    fmt: fmt, fmtDelta: fmtDelta, fmtValue: fmtValue, notes: notes, problems: problems };
+    LOCAL_PREFIX: LOCAL_PREFIX, LOCAL_NOTE: LOCAL_NOTE, isLocalId: isLocalId, publishedIds: publishedIds, entryOfRow: entryOfRow, entryOfDoc: entryOfDoc, filterEntries: filterEntries,
+    toggleSelection: toggleSelection, inspectLocal: inspectLocal, chartScale: chartScale, fmt: fmt, fmtDelta: fmtDelta, fmtValue: fmtValue, notes: notes, problems: problems };
   root.BenchQuick = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : this);
