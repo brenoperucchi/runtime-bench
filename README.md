@@ -28,9 +28,44 @@ runtime-bench is an independent project. It is not part of any of the runtimes i
 
 ## What you get
 
-- A runner that measures a server you already run and writes one `result.json` (schema `strata-bench/v1`, or `strata-bench/v2` with `--protocol standard-v2`) per configuration.
-- A validator that is the public-export gate: it accepts only results of the public protocol and refuses anything that looks like a local path, a private address or a secret.
-- A dashboard under a one-line summary (results, machines, engine versions, contributors, latest, failed runs; the contributors count links to a thank-you page that lists everyone who sent a result), in four tabs: Dashboard, Results, Community reports and Health. The Dashboard tab opens with a full-width speed map (one point per result; drag on the chart to zoom into an area, scroll the wheel over the opened chart to zoom around the mouse, right-click to zoom out, use + and − or fit it to the data, and Expand opens it over the page), a "What changed" panel with three tabs (Releases: one row per engine release over every machine, By GPU: each machine's comparisons in compact rows, Configurations: the arguments that differ), drawn against the run-to-run noise band, and the same model on different machines. The panel keeps its height as results grow: groups fold and long lists stop at five rows. It says "insufficient data" instead of a verdict until three machines back a release, and a pair where the build and the configuration changed together is shown but flagged, since it does not say which one moved the numbers. A legacy result that has only the short prompts (`gprobe`) has no medium or long speed, so it is compared by the time to read the prompt, where a drop is the improvement, in its own table. The Results tab lists every result with prompt and decode speeds side by side for the same model and config; a link with a filter (`?by=name`) opens on it. Tick two or three results and Compare opens them side by side, with a scoreboard of who is in front on more measures: only measures present in every selected result count, a lead inside the run-to-run noise band is a tie, and it says in words that this counts measures and does not show one setup is better overall or why. The Strata reports tab lists the community reports of the Strata repository (read by `tools/import_strata_reports.py` into `docs/community.json`, with the commit and the source of each one) by CPU, RAM, GPU and VRAM, Strata version, quantisation, context and the 4K, 32K and 128K prompt and decode speeds, with a filter by version and quantisation and sortable columns (the short chat, the 16K prompt and HumanEval are in the file but too few reports state them for a column). A Show filter picks the full reports (those that state the prompt speed at 4K, 32K and 128K and the decode speed), only the ones with at least one speed, or all of them, and a Context filter limits the context the reporter ran with (up to 32K, 128K, 256K, 1M, or over 1M). The tab says in a notice that they are not comparable with the results and they are never ranked with them. The Health tab lists the catastrophic failures that runs recorded: crash, out of memory, degenerate output, hang, server error.
+- A runner that measures a server you already run and writes one `result.json` per configuration. The schema is `strata-bench/v1`, or `strata-bench/v2` with `--protocol standard-v2`.
+- A validator that gates what gets published. It accepts only results of the public protocol and refuses anything that looks like a local path, a private address or a secret.
+- A dashboard and a quick view, described below.
+
+## Dashboard
+
+A one-line summary sits above four tabs: results, machines, engine versions, contributors, latest and failed runs. The contributors count links to a thank-you page that lists everyone who sent a result.
+
+**Dashboard tab.** It opens with a speed map, one point per result: further right means a faster prompt, higher up means a faster answer. Drag on the chart to zoom into an area, and right-click to zoom out. The buttons zoom or fit the chart to the data. Expand opens the map over the page, and there the mouse wheel zooms around the pointer.
+
+Below it, a "What changed" panel draws every change against the run-to-run noise band, in three tabs:
+
+- Releases: one row per engine release, over every machine.
+- By GPU: each machine's comparisons in compact rows.
+- Configurations: the arguments that differ.
+
+The panel keeps its height as results grow, because groups fold and long lists stop at five rows. It says "insufficient data" instead of a verdict until three machines back a release. A pair where the build and the configuration changed together is shown but flagged, since the numbers cannot say which one moved them. The same model on different machines has its own view.
+
+A legacy result that has only the short prompts (`gprobe`) has no medium or long speed. It is compared by the time to read the prompt, where a drop is the improvement, in its own table.
+
+**Results tab.** It lists every result with prompt and decode speeds side by side for the same model and config. A link with a filter (`?by=name`) opens on it. Tick two or three results and Compare opens them side by side with a scoreboard of who leads on more measures. Only measures present in every selected result count, and a lead inside the noise band is a tie. The page says that this counts measures: it does not show that one setup is better overall, or why.
+
+**Community reports tab.** It lists the community reports of the Strata repository, read by `tools/import_strata_reports.py` into `docs/community.json` with the commit and source of each. The columns are CPU, RAM, GPU and VRAM, engine version, quantisation, context, and the 4K, 32K and 128K prompt and decode speeds. You can filter by version and quantisation and sort by any column. The short chat, the 16K prompt and HumanEval are in the file, but too few reports state them to earn a column.
+
+Two more filters narrow the list. Show picks the full reports (those that state the prompt speed at 4K, 32K and 128K and the decode speed), the ones with at least one speed, or all of them. Context limits the context the reporter ran with: up to 32K, 128K, 256K, 1M, or over 1M. A notice on the tab says these reports are not comparable with the results, and they are never ranked with them.
+
+**Health tab.** It lists the catastrophic failures that runs recorded: crash, out of memory, degenerate output, hang and server error.
+
+## Quick view
+
+[`quick.html`](https://brenoperucchi.github.io/runtime-bench/quick.html) draws one measurement for up to three results as bars, with a card for each result and a table of the change against a baseline. A change inside the noise band is shown as noise, never as a win.
+
+- The result list is newest first. Results sent under your name come first when the link has `?by=your-name`.
+- Filters opens a dialog to search by name, GPU, model, quantisation, protocol, engine version and date.
+- With no link, it opens on the three newest results of the most complete protocol that has at least three.
+- You can drop your own `*.result.json` files onto the page. They are checked in the browser with the public validator and are never uploaded.
+
+The idea comes from a viewer by dshein-alt (issue 32 of the old strata-bench repository).
 
 ## Run it
 
