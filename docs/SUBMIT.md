@@ -15,7 +15,7 @@ The benchmark attaches to a server that is already running; it does not start or
 
 ## 3. Describe your machine (optional but useful)
 
-Copy `examples/identity.example.json`, edit it to match your hardware, and pass it with `--identity`. These facts are declared by you, so they are shown as declared. Keys outside the public schema are dropped with a warning.
+Copy `examples/identity.example.json`, edit it to match your hardware, and pass it with `--identity`. These facts are declared by you, so they are shown as declared. If you pass no GPU and the server runs on the same machine as the runner, the runner reads the GPU from `nvidia-smi` (only the card chosen with `--gpu`, when you set it) and says so in its output. A result with no GPU at all still passes, but the dashboard cannot place it under a GPU, so declare it. Keys outside the public schema are dropped with a warning.
 
 Two optional names let the dashboard filter and group results. Leave them out and nobody is listed.
 

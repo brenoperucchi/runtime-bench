@@ -164,6 +164,27 @@ def flag(cfg: dict, name: str):
     return a[a.index(name) + 1] if name in a and a.index(name) + 1 < len(a) else None
 
 
+def detect_gpus(index=None):
+    """The GPUs nvidia-smi lists on this machine (only `index` when the server was started with --gpu N), as the schema's
+    gpus entries; [] when there is no nvidia-smi or its answer is not understood."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=index,name,memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    gpus = []
+    for line in out.splitlines():
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) != 3 or (index is not None and parts[0] != str(index)):
+            continue
+        name = re.sub(r"^NVIDIA\s+(GeForce\s+)?", "", parts[1])[:MAX_STRING]
+        gpu = {"name": name}
+        if parts[2].isdigit():
+            gpu["vram_gb"] = round(int(parts[2]) / 1024)
+        gpus.append(gpu)
+    return gpus
+
+
 API_KEY = {"value": None}     # set by run(); sent as a bearer token, never written
 
 
@@ -487,6 +508,22 @@ def merge_identity(block: str, observed: dict, ident: dict, warnings: list) -> d
     return out
 
 
+def machine_block(ident: dict, cfg: dict, host_relation, warnings: list, log=print) -> dict:
+    """The declared hardware. A result that declares no GPU gets the one nvidia-smi shows, but only when the runner and the
+    server share a machine; otherwise the result says it has no GPU, so the gap is visible instead of silent."""
+    machine = merge_identity("machine", {}, ident, warnings)
+    if machine.get("gpus"):
+        return machine
+    idx = flag(cfg, "--gpu")
+    gpus = detect_gpus(idx) if host_relation == "same-host" and (idx is None or str(idx).isdigit()) else []
+    if gpus:
+        machine["gpus"] = gpus
+        log("machine.gpus was read from nvidia-smi on this machine, not declared (pass --identity to declare it)")
+    else:
+        log("no GPU in this result: it was not declared (--identity) and could not be read (the server is not on this machine, or there is no nvidia-smi)")
+    return machine
+
+
 class Result:
     """The result.json, rewritten after every call (atomic replace), so a failure keeps what was measured."""
 
@@ -608,7 +645,7 @@ def run(base: str, cfg: dict, origin: str, sizes: list, label: str, out_dir: Pat
                    **({"host_relation": host_relation} if v2 else {})},
         "submission": {"label": label, "date": datetime.now().astimezone().isoformat(timespec="seconds"),
                        **({"by": by} if by else {})},
-        "machine": merge_identity("machine", {}, ident, warnings),
+        "machine": machine_block(ident, cfg, host_relation, warnings, log),
         "engine": merge_identity("engine", {"build_info": server["build_info"]}, ident, warnings),
         "model": merge_identity("model", {"file": server["model_file"], "n_ctx": server["n_ctx"]}, ident, warnings),
         "config": {**config_block(cfg, origin, verified, server["shared"]),
