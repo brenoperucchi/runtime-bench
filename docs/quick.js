@@ -59,7 +59,7 @@
     meta.append(el("span", e.protocol, "q-badge"));
     if (e.local) meta.append(el("span", "this browser only", "q-badge local"));
     else if (Q.isMine(e, state.by)) meta.append(el("span", "yours", "q-badge mine"));
-    var rest = [e.date, e.machine].filter(Boolean).join(" · ");
+    var rest = [e.date, e.machine, e.by ? "by " + e.by : ""].filter(Boolean).join(" · ");
     if (rest) meta.append(el("span", rest, "q-sub"));
     main.append(top, meta); lab.append(cb, main); li.append(lab);
     return li;
@@ -136,7 +136,7 @@
       var grid = el("div", null, "q-fields");
       var model = [(d.model || {}).family, (d.model || {}).quant].filter(Boolean).join(" · ");
       [["Model", model], ["Engine", EN.ofDoc(d)], ["GPU", gpuText(d)], ["Context", typeof d.n_ctx === "number" ? Q.fmt(d.n_ctx, 0) + " tokens" : null],
-        ["Status", st], ["Date", ((d.submission || {}).date || "").slice(0, 10) || null], ["Speed source", Q.speedSource(d)]].forEach(function (r) {
+        ["Contributor", (d.submission || {}).by || null], ["Status", st], ["Date", ((d.submission || {}).date || "").slice(0, 10) || null], ["Speed source", Q.speedSource(d)]].forEach(function (r) {
         var f = el("div", null, "q-f");
         f.append(el("span", r[0], "q-k"), el("span", txt(r[1]), "q-v" + (r[0] === "Status" && st ? " " + (st === "ok" ? "ok" : st === "warnings" ? "warnings" : "failed") : "")));
         grid.append(f);

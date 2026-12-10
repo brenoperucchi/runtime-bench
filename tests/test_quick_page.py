@@ -409,6 +409,7 @@ class QuickPage(unittest.TestCase):
         out = self.render(files, "?by=Ann", index=index)
         self.assertEqual([e["id"] for e in out["list"]][:3], [IDS[0], IDS[1], IDS[2]])
         self.assertIn("yours", out["listText"])
+        self.assertIn("by bob", out["listText"])                                      # the contributor is named on every row
         self.assertEqual((out["url"] or "").replace("/index.html", ""), "?by=Ann")
         out = self.render(files, "", index=index, steps=[["tick", IDS[1], False], ["tick", IDS[2], False], ["tick", IDS[0], False], ["tick", IDS[0], True]])     # a ticked result never sits below the others
         self.assertEqual([e["id"] for e in out["list"]][0], IDS[0])
