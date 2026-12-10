@@ -15,7 +15,21 @@
     "date": "2026-12-08T20:50:06-03:00",
     "by": "brenoperucchi"
   },
-  "machine": {},
+  "machine": {
+    "gpus": [
+      {
+        "name": "RTX 5090",
+        "vram_gb": 32,
+        "arch": "sm_120",
+        "pcie": "5.0 x16"
+      }
+    ],
+    "cpu": "Intel Core i7-14700KF",
+    "ram_gb": 96,
+    "os": "Linux (Debian 13)",
+    "driver": "620.70.06",
+    "machine_id": "i7-14700kf-5090"
+  },
   "engine": {
     "build_info": "basalt 0.7.1",
     "version": "0.7.1",
