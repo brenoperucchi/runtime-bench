@@ -1,11 +1,590 @@
 {
- "count": 80,
+ "count": 84,
  "protocols": [
   "standard-v1",
   "standard-v2",
   "standard-v3"
  ],
  "results": [
+  {
+   "agent": {
+    "hit_pct": 100.0,
+    "reread_tokens": 4,
+    "ttft_last_turn_ms": 753.6,
+    "ttft_turn1_ms": 738.8
+   },
+   "args": [
+    "--alias",
+    "flashnext-iq3s-basalt",
+    "--gpu",
+    "1",
+    "--model",
+    "<model>",
+    "--max-context",
+    "524288",
+    "--kv",
+    "int8",
+    "--max-running",
+    "1",
+    "--resident-budget-gib",
+    "28",
+    "--ram-reserve-mib",
+    "4096"
+   ],
+   "backend": "cuda",
+   "binary": null,
+   "by": "brenoperucchi",
+   "clients": null,
+   "commit": "fc721dec25",
+   "config_id": "a80d4eae6dcdffba",
+   "config_origin": "custom-1",
+   "cpu": "Intel Core i7-14700KF",
+   "date": "2026-12-11T00:38:05-03:00",
+   "driver": "620.70.06",
+   "engine": "0.7.3",
+   "engine_label": "basalt 0.7.3",
+   "engine_name": "basalt",
+   "engine_source": null,
+   "failure": null,
+   "gpu": "RTX 5090",
+   "gpu_count": 1,
+   "gpu_full": "RTX 5090 32 GB",
+   "gpu_other": 0,
+   "host_relation": "same-host",
+   "id": "results/2026-12-11-qwen38-flashnext-basalt-073-gpu1-shared-v2-20261211-0038-cd6e7216.result.json",
+   "label": "qwen38-flashnext-basalt-073-gpu1-shared-v2-20261211-0038",
+   "machine_id": "i7-14700kf-5090",
+   "model": "qwen4-35b-a3b",
+   "model_full": "qwen4-35b-a3b",
+   "n_ctx": 524288,
+   "os": "Linux (Debian 13)",
+   "protocol": "standard-v2",
+   "quant": "NVFP4",
+   "ram_gb": 96,
+   "sizes": {
+    "chat": {
+     "decode_tps": 306.0,
+     "prompt_ms": 79.9,
+     "prompt_tps": 413.0,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 85.5,
+     "wall_ms": null
+    },
+    "gprobe150": {
+     "decode_tps": null,
+     "prompt_ms": 244.6,
+     "prompt_tps": null,
+     "read_median": 227.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 253.75
+    },
+    "gprobe300": {
+     "decode_tps": null,
+     "prompt_ms": 293.65,
+     "prompt_tps": null,
+     "read_median": 384.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 302.6
+    },
+    "gprobe450": {
+     "decode_tps": null,
+     "prompt_ms": 339.54999999999995,
+     "prompt_tps": null,
+     "read_median": 521.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 351.20000000000005
+    },
+    "long": {
+     "decode_tps": 286.6,
+     "prompt_ms": 1677.9,
+     "prompt_tps": 8712.7,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 1685.3,
+     "wall_ms": null
+    },
+    "medium": {
+     "decode_tps": 263.9,
+     "prompt_ms": 740.3,
+     "prompt_tps": 3531.0,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 750.9,
+     "wall_ms": null
+    },
+    "xlong": {
+     "decode_tps": 285.0,
+     "prompt_ms": 3088.2,
+     "prompt_tps": 9335.9,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 3097.9,
+     "wall_ms": null
+    }
+   },
+   "status": "warnings",
+   "suite": "full",
+   "vram_gb": 32,
+   "vram_total_gb": null,
+   "warnings": 2
+  },
+  {
+   "agent": {
+    "hit_pct": 100.0,
+    "reread_tokens": 4,
+    "ttft_last_turn_ms": 114.9,
+    "ttft_turn1_ms": 107.0
+   },
+   "args": [
+    "--alias",
+    "qwen4-35b-a3b-basalt",
+    "--gpu",
+    "1",
+    "--model",
+    "<model>",
+    "--max-context",
+    "1048576",
+    "--kv",
+    "int8",
+    "--vision",
+    "dynamic",
+    "--ple-io",
+    "ram",
+    "--drafter",
+    "dflash2",
+    "--resident-budget-gib",
+    "6",
+    "--ram-reserve-mib",
+    "3072",
+    "--max-running",
+    "64"
+   ],
+   "backend": "cuda",
+   "binary": null,
+   "by": "brenoperucchi",
+   "clients": [
+    {
+     "errors": 0,
+     "n": 2,
+     "total_tps": 451.6,
+     "ttft_p95_ms": 246.0
+    },
+    {
+     "errors": 0,
+     "n": 4,
+     "total_tps": 578.1,
+     "ttft_p95_ms": 495.1
+    },
+    {
+     "errors": 0,
+     "n": 8,
+     "total_tps": 652.9,
+     "ttft_p95_ms": 994.5
+    }
+   ],
+   "commit": "fc721dec25",
+   "config_id": "cfc348211f57615e",
+   "config_origin": "custom-1",
+   "cpu": "Intel Core i7-14700KF",
+   "date": "2026-12-11T00:15:43-03:00",
+   "driver": "620.70.06",
+   "engine": "0.7.3",
+   "engine_label": "basalt 0.7.3",
+   "engine_name": "basalt",
+   "engine_source": null,
+   "failure": null,
+   "gpu": "RTX 5090",
+   "gpu_count": 1,
+   "gpu_full": "RTX 5090 32 GB",
+   "gpu_other": 0,
+   "host_relation": "same-host",
+   "id": "results/2026-12-11-qwen4-basalt-073-gpu1-exclusive-v2-20261211-0015-90beed95.result.json",
+   "label": "qwen4-basalt-073-gpu1-exclusive-v2-20261211-0015",
+   "machine_id": "i7-14700kf-5090",
+   "model": "qwen4-35b-a3b",
+   "model_full": "qwen4-35b-a3b",
+   "n_ctx": 1048576,
+   "os": "Linux (Debian 13)",
+   "protocol": "standard-v2",
+   "quant": "NVFP4",
+   "ram_gb": 96,
+   "sizes": {
+    "chat": {
+     "decode_tps": 493.1,
+     "prompt_ms": 36.0,
+     "prompt_tps": 1250.0,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 48.6,
+     "wall_ms": null
+    },
+    "gprobe150": {
+     "decode_tps": null,
+     "prompt_ms": 67.9,
+     "prompt_tps": null,
+     "read_median": 238.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 85.25
+    },
+    "gprobe300": {
+     "decode_tps": null,
+     "prompt_ms": 84.25,
+     "prompt_tps": null,
+     "read_median": 395.5,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 100.94999999999999
+    },
+    "gprobe450": {
+     "decode_tps": null,
+     "prompt_ms": 97.7,
+     "prompt_tps": null,
+     "read_median": 532.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 114.8
+    },
+    "long": {
+     "decode_tps": 527.8,
+     "prompt_ms": 358.7,
+     "prompt_tps": 40786.2,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 378.0,
+     "wall_ms": null
+    },
+    "medium": {
+     "decode_tps": 510.8,
+     "prompt_ms": 100.9,
+     "prompt_tps": 26025.8,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 117.4,
+     "wall_ms": null
+    },
+    "xlong": {
+     "decode_tps": 504.1,
+     "prompt_ms": 757.2,
+     "prompt_tps": 38090.3,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 780.0,
+     "wall_ms": null
+    }
+   },
+   "status": "warnings",
+   "suite": "full",
+   "vram_gb": 32,
+   "vram_total_gb": null,
+   "warnings": 2
+  },
+  {
+   "agent": {
+    "hit_pct": 100.0,
+    "reread_tokens": 4,
+    "ttft_last_turn_ms": 113.4,
+    "ttft_turn1_ms": 105.6
+   },
+   "args": [
+    "--alias",
+    "qwen4-35b-a3b-basalt",
+    "--gpu",
+    "0",
+    "--model",
+    "<model>",
+    "--max-context",
+    "1048576",
+    "--kv",
+    "int8",
+    "--vision",
+    "dynamic",
+    "--ple-io",
+    "ram",
+    "--drafter",
+    "dflash2",
+    "--resident-budget-gib",
+    "6",
+    "--ram-reserve-mib",
+    "3072",
+    "--max-running",
+    "64"
+   ],
+   "backend": "cuda",
+   "binary": null,
+   "by": "brenoperucchi",
+   "clients": [
+    {
+     "errors": 0,
+     "n": 2,
+     "total_tps": 457.0,
+     "ttft_p95_ms": 242.1
+    },
+    {
+     "errors": 0,
+     "n": 4,
+     "total_tps": 584.4,
+     "ttft_p95_ms": 499.2
+    },
+    {
+     "errors": 0,
+     "n": 8,
+     "total_tps": 658.0,
+     "ttft_p95_ms": 986.8
+    }
+   ],
+   "commit": "fc721dec25",
+   "config_id": "84ed0b7f5a2f47a0",
+   "config_origin": "custom-1",
+   "cpu": "Intel Core i7-14700KF",
+   "date": "2026-12-11T00:12:31-03:00",
+   "driver": "620.70.06",
+   "engine": "0.7.3",
+   "engine_label": "basalt 0.7.3",
+   "engine_name": "basalt",
+   "engine_source": null,
+   "failure": null,
+   "gpu": "RTX 5090",
+   "gpu_count": 1,
+   "gpu_full": "RTX 5090 32 GB",
+   "gpu_other": 0,
+   "host_relation": "same-host",
+   "id": "results/2026-12-11-qwen4-basalt-073-gpu0-laya-off-v2-20261211-0012-2118a1b5.result.json",
+   "label": "qwen4-basalt-073-gpu0-laya-off-v2-20261211-0012",
+   "machine_id": "i7-14700kf-5090",
+   "model": "qwen4-35b-a3b",
+   "model_full": "qwen4-35b-a3b",
+   "n_ctx": 1048576,
+   "os": "Linux (Debian 13)",
+   "protocol": "standard-v2",
+   "quant": "NVFP4",
+   "ram_gb": 96,
+   "sizes": {
+    "chat": {
+     "decode_tps": 505.2,
+     "prompt_ms": 32.3,
+     "prompt_tps": 1393.2,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 45.2,
+     "wall_ms": null
+    },
+    "gprobe150": {
+     "decode_tps": null,
+     "prompt_ms": 67.05000000000001,
+     "prompt_tps": null,
+     "read_median": 238.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 84.15
+    },
+    "gprobe300": {
+     "decode_tps": null,
+     "prompt_ms": 85.2,
+     "prompt_tps": null,
+     "read_median": 395.5,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 102.1
+    },
+    "gprobe450": {
+     "decode_tps": null,
+     "prompt_ms": 96.2,
+     "prompt_tps": null,
+     "read_median": 532.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 112.95
+    },
+    "long": {
+     "decode_tps": 533.3,
+     "prompt_ms": 352.7,
+     "prompt_tps": 41480.0,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 373.0,
+     "wall_ms": null
+    },
+    "medium": {
+     "decode_tps": 523.4,
+     "prompt_ms": 99.4,
+     "prompt_tps": 26418.5,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 116.6,
+     "wall_ms": null
+    },
+    "xlong": {
+     "decode_tps": 509.5,
+     "prompt_ms": 748.5,
+     "prompt_tps": 38533.1,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 771.5,
+     "wall_ms": null
+    }
+   },
+   "status": "warnings",
+   "suite": "full",
+   "vram_gb": 32,
+   "vram_total_gb": null,
+   "warnings": 2
+  },
+  {
+   "agent": {
+    "hit_pct": 100.0,
+    "reread_tokens": 4,
+    "ttft_last_turn_ms": 113.9,
+    "ttft_turn1_ms": 105.8
+   },
+   "args": [
+    "--alias",
+    "qwen4-35b-a3b-basalt",
+    "--gpu",
+    "0",
+    "--model",
+    "<model>",
+    "--max-context",
+    "1048576",
+    "--kv",
+    "int8",
+    "--vision",
+    "dynamic",
+    "--ple-io",
+    "ram",
+    "--drafter",
+    "dflash2",
+    "--resident-budget-gib",
+    "6",
+    "--ram-reserve-mib",
+    "3072",
+    "--max-running",
+    "64"
+   ],
+   "backend": "cuda",
+   "binary": null,
+   "by": "brenoperucchi",
+   "clients": [
+    {
+     "errors": 0,
+     "n": 2,
+     "total_tps": 455.5,
+     "ttft_p95_ms": 243.0
+    },
+    {
+     "errors": 0,
+     "n": 4,
+     "total_tps": 583.0,
+     "ttft_p95_ms": 492.7
+    },
+    {
+     "errors": 0,
+     "n": 8,
+     "total_tps": 643.3,
+     "ttft_p95_ms": 1054.5
+    }
+   ],
+   "commit": "fc721dec25",
+   "config_id": "84ed0b7f5a2f47a0",
+   "config_origin": "custom-1",
+   "cpu": "Intel Core i7-14700KF",
+   "date": "2026-12-11T00:00:00-03:00",
+   "driver": "620.70.06",
+   "engine": "0.7.3",
+   "engine_label": "basalt 0.7.3",
+   "engine_name": "basalt",
+   "engine_source": null,
+   "failure": null,
+   "gpu": "RTX 5090",
+   "gpu_count": 1,
+   "gpu_full": "RTX 5090 32 GB",
+   "gpu_other": 0,
+   "host_relation": "same-host",
+   "id": "results/2026-12-11-qwen4-basalt-073-gpu0-laya-on-v2-20261211-0000-119f42f7.result.json",
+   "label": "qwen4-basalt-073-gpu0-laya-on-v2-20261211-0000",
+   "machine_id": "i7-14700kf-5090",
+   "model": "qwen4-35b-a3b",
+   "model_full": "qwen4-35b-a3b",
+   "n_ctx": 1048576,
+   "os": "Linux (Debian 13)",
+   "protocol": "standard-v2",
+   "quant": "NVFP4",
+   "ram_gb": 96,
+   "sizes": {
+    "chat": {
+     "decode_tps": 503.5,
+     "prompt_ms": 32.0,
+     "prompt_tps": 1406.2,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 45.0,
+     "wall_ms": null
+    },
+    "gprobe150": {
+     "decode_tps": null,
+     "prompt_ms": 66.95,
+     "prompt_tps": null,
+     "read_median": 238.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 83.94999999999999
+    },
+    "gprobe300": {
+     "decode_tps": null,
+     "prompt_ms": 85.3,
+     "prompt_tps": null,
+     "read_median": 395.5,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 102.25
+    },
+    "gprobe450": {
+     "decode_tps": null,
+     "prompt_ms": 96.3,
+     "prompt_tps": null,
+     "read_median": 532.0,
+     "reused_median": 0.0,
+     "ttft_ms": null,
+     "wall_ms": 113.25
+    },
+    "long": {
+     "decode_tps": 531.1,
+     "prompt_ms": 354.1,
+     "prompt_tps": 41316.0,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 374.4,
+     "wall_ms": null
+    },
+    "medium": {
+     "decode_tps": 524.6,
+     "prompt_ms": 98.7,
+     "prompt_tps": 26605.9,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 116.1,
+     "wall_ms": null
+    },
+    "xlong": {
+     "decode_tps": 509.5,
+     "prompt_ms": 753.5,
+     "prompt_tps": 38277.4,
+     "read_median": null,
+     "reused_median": null,
+     "ttft_ms": 777.1,
+     "wall_ms": null
+    }
+   },
+   "status": "warnings",
+   "suite": "full",
+   "vram_gb": 32,
+   "vram_total_gb": null,
+   "warnings": 2
+  },
   {
    "agent": null,
    "args": [
