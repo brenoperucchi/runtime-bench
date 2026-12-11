@@ -8,19 +8,13 @@ runtime-bench was called strata-bench. The schema ids in result files still use 
 
 <p align="center">
   <a href="https://brenoperucchi.github.io/runtime-bench/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/img/quick-dark.png">
-      <img src="docs/img/quick.png" alt="The runtime-bench quick view: a list of results on the left, one card per selected result, and a bar chart of the prompt speed at each prompt size" width="900">
-    </picture>
+    <img src="docs/img/quick.png" alt="The runtime-bench quick view: a list of results on the left, one card per selected result, and a bar chart of the prompt speed at each prompt size" width="900">
   </a>
 </p>
 
 <p align="center">
   <a href="https://brenoperucchi.github.io/runtime-bench/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/img/dashboard-dark.png">
-      <img src="docs/img/dashboard.png" alt="The runtime-bench dashboard: a summary strip, a full-width speed map of every result, what changed between engine releases, drawn against a noise band, and the same model on an RTX 5090 and a Tesla V100S" width="900">
-    </picture>
+    <img src="docs/img/dashboard.png" alt="The runtime-bench dashboard: a summary strip, a full-width speed map of every result, what changed between engine releases, drawn against a noise band, and the same model on an RTX 5090 and a Tesla V100S" width="900">
   </a>
 </p>
 
