@@ -108,6 +108,22 @@
     return { kind: (pct > 0) === (def.better === "high") ? "better" : "worse", pct: pct };
   }
 
+  // A size measurement spans prompts of very different scale (a chat prompt is a few hundred tokens, a long one tens of thousands), so one axis flattens the short ones.
+  // The chart is therefore drawn in two parts, each with its own scale: chat (and the probes) apart from medium, long and xlong. One part when only one side has data.
+  var SHORT_SIZES = ["probe", "chat", "short"];
+  function chartParts(m) {
+    var parts = [{ title: "", idx: m.groups.map(function (g, i) { return i; }) }];
+    if (m.def.kind === "size") {
+      var small = [], large = [];
+      m.groups.forEach(function (g, i) { (SHORT_SIZES.indexOf(g) >= 0 ? small : large).push(i); });
+      if (small.length && large.length) parts = [{ title: "Short prompts", idx: small }, { title: "Medium and long prompts", idx: large }];
+    }
+    parts.forEach(function (p) {
+      p.max = 0;
+      m.rows.forEach(function (r) { p.idx.forEach(function (i) { var v = r.cells[i].value; if (v) p.max = Math.max(p.max, v.median, v.max === null ? 0 : v.max); }); });
+    });
+    return parts;
+  }
   // Everything the chart and the table show: groups, one row per result, one cell per group.
   function model(docs, ids, def, baseId) {
     var groups = groupsOf(docs, def), bi = Math.max(0, ids.indexOf(baseId)), mixed = mixedSources(docs), max = 0;
@@ -273,7 +289,7 @@
   }
 
   var api = { ID_RX: ID_RX, MAX: MAX, DEFAULT_METRIC: DEFAULT_METRIC, SIZES: SIZES, METRICS: METRICS, BAND: BAND, validId: validId, metricDef: metricDef, parseParams: parseParams, buildSearch: buildSearch,
-    speedSource: speedSource, protocolId: protocolId, mixedSources: mixedSources, mixedProtocols: mixedProtocols, valueOf: valueOf, groupsOf: groupsOf, groupLabel: groupLabel,
+    speedSource: speedSource, protocolId: protocolId, mixedSources: mixedSources, mixedProtocols: mixedProtocols, valueOf: valueOf, groupsOf: groupsOf, groupLabel: groupLabel, chartParts: chartParts,
     availableMetrics: availableMetrics, resolveMetric: resolveMetric, resolveBase: resolveBase, change: change, delta: delta, model: model, niceTicks: niceTicks,
     LOCAL_PREFIX: LOCAL_PREFIX, LOCAL_NOTE: LOCAL_NOTE, isLocalId: isLocalId, publishedIds: publishedIds, entryOfRow: entryOfRow, entryOfDoc: entryOfDoc, isMine: isMine, defaultSelection: defaultSelection, sortEntries: sortEntries, facet: facet, filterEntries: filterEntries,
     toggleSelection: toggleSelection, inspectLocal: inspectLocal, chartScale: chartScale, fmt: fmt, fmtDelta: fmtDelta, fmtValue: fmtValue, notes: notes, problems: problems };

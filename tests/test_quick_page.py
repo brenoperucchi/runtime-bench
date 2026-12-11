@@ -52,6 +52,18 @@ def call(expr, **data):
 
 @unittest.skipUnless(NODE, "node is not installed")
 class QuickLogic(unittest.TestCase):
+    def test_a_size_chart_is_split_in_two_scales(self):
+        def part(groups, kind="size"):
+            m = {"def": {"kind": kind}, "groups": groups,
+                 "rows": [{"cells": [{"value": {"median": 10 * (i + 1) ** 3, "max": None}} for i, _ in enumerate(groups)]}]}
+            return call("Q.chartParts(m)", m=m)
+        two = part(["chat", "medium", "long", "xlong"])
+        self.assertEqual([(p["title"], p["idx"]) for p in two], [("Short prompts", [0]), ("Medium and long prompts", [1, 2, 3])])
+        self.assertEqual([p["max"] for p in two], [10, 640])          # each part has its own scale
+        self.assertEqual(len(part(["medium", "long"])), 1)                                     # nothing on the short side: one chart as before
+        self.assertEqual(len(part(["chat"])), 1)
+        self.assertEqual(len(part(["clients-2", "clients-4"], "clients")), 1)                  # only size measurements are split
+
     def test_url_round_trip(self):
         s = f"?ids={IDS[0]},{IDS[1]}&metric=decode_tps&base={IDS[1]}&all=1&theme=dark"
         p = call("Q.parseParams(s)", s=s)

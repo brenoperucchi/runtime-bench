@@ -158,23 +158,25 @@
     return "M" + x + " " + (y + h) + "V" + (y + r) + "Q" + x + " " + y + " " + (x + r) + " " + y + "H" + (x + w - r) + "Q" + (x + w) + " " + y + " " + (x + w) + " " + (y + r) + "V" + (y + h) + "Z";
   };
 
-  function chart(m) {
-    var def = m.def, n = m.rows.length, g = m.groups.length, left = 70, right = 16, top = 44, plotH = 300, bottom = 40, gap = 6, barW = 44, pad = 40;
+  // One svg for the groups of one part of the chart, with its own scale.
+  function partSvg(m, part) {
+    var def = m.def, n = m.rows.length, g = part.idx.length, left = 70, right = 16, top = 44, plotH = 300, bottom = 40, gap = 6, barW = 44, pad = 40;
     var W = Math.max(960, left + right + g * (n * barW + (n - 1) * gap + pad)), H = top + plotH + bottom;
     var slot = (W - left - right) / g, barSize = Math.min(64, Math.max(14, Math.floor((slot - pad - (n - 1) * gap) / n)));
-    var groupW = n * barSize + (n - 1) * gap, sc = Q.chartScale(m.max, plotH), y = function (v) { return top + plotH - sc.height(v); };
+    var groupW = n * barSize + (n - 1) * gap, sc = Q.chartScale(part.max, plotH), y = function (v) { return top + plotH - sc.height(v); };
     var s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "class": "viz quick",
-      "aria-label": def.label + " (" + def.unit + ") for " + n + (n === 1 ? " result" : " results") + " across " + m.groups.map(Q.groupLabel).join(", ") + ". The table below has the same numbers." });
+      "aria-label": def.label + " (" + def.unit + ") for " + n + (n === 1 ? " result" : " results") + " across " + part.idx.map(function (i) { return Q.groupLabel(m.groups[i]); }).join(", ") + ". The table below has the same numbers." });
     s.append(svg("title", {}, def.label + " (" + def.unit + ")"));
     s.append(svg("text", { x: left - 8, y: 20, "text-anchor": "end", "class": "axis-unit" }, def.unit));
     sc.ticks.forEach(function (t) {
       s.append(svg("line", { x1: left, x2: W - right, y1: y(t), y2: y(t), "class": "grid", "data-tick": t }));
       s.append(svg("text", { x: left - 8, y: y(t) + 4, "text-anchor": "end", "class": "tick" }, Q.fmt(t, sc.top < 10 ? 1 : 0)));
     });
-    m.groups.forEach(function (gr, gi) {
+    part.idx.forEach(function (gidx, gi) {
+      var gr = m.groups[gidx];
       var x0 = left + slot * gi + (slot - groupW) / 2;
       m.rows.forEach(function (r, ri) {
-        var cell = r.cells[gi], v = cell.value;
+        var cell = r.cells[gidx], v = cell.value;
         if (!v) return;
         var x = x0 + ri * (barSize + gap), h = sc.height(v.median), yy = y(v.median);
         if (h > 0) {
@@ -188,7 +190,14 @@
       s.append(svg("text", { x: x0 + groupW / 2, y: top + plotH + 26, "text-anchor": "middle", "class": "group" }, Q.groupLabel(gr)));
     });
     s.append(svg("line", { x1: left, x2: W - right, y1: y(0), y2: y(0), "class": "axis" }));
-    var host = $("chart"); host.textContent = ""; host.append(s);
+    return s;
+  }
+  function chart(m) {
+    var def = m.def, n = m.rows.length, host = $("chart"); host.textContent = "";
+    Q.chartParts(m).forEach(function (part) {
+      if (part.title) host.append(el("h3", part.title, "q-chartpart"));
+      host.append(partSvg(m, part));
+    });
     var lg = $("legend"); lg.textContent = "";
     docs.forEach(function (d, i) { var it = el("span", null, "lg"); it.append(el("i", null, "sw b" + i), document.createTextNode(label(d, i) + (sel[i] === state.base && n > 1 ? " (baseline)" : ""))); lg.append(it); });
     $("chart-title").textContent = def.label;

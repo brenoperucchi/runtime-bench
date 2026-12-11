@@ -367,3 +367,5 @@ table.compare .delta.failed { color: var(--bad); }
 .q-finder .q-itemmain { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .q-finder .q-itemtop { display: flex; align-items: center; gap: 6px; }
 .q-finder .q-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.quick .q-chartpart { margin: 14px 0 0; font-size: .9rem; font-weight: 600; color: var(--muted); }
+.quick .q-chartpart:first-child { margin-top: 0; }
