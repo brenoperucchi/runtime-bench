@@ -13,6 +13,7 @@ const validator = await import(pathToFileURL(dir + "/validator.js").href);
 const schema = JSON.parse(readFileSync(dir + "/schema.json", "utf8"));
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this._text = ""; this.className = ""; this.hidden = false; this.value = ""; this.checked = false; this.listeners = {}; this.dataset = {}; this.attrs = {}; }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   setAttribute(k, v) { this.attrs[k] = v; if (k === "class") this.className = v; }
   get lastChild() { return this.children[this.children.length - 1]; }
   append(...c) { this.children.push(...c.map((x) => (typeof x === "string" ? Object.assign(new El("#text"), { _text: x }) : x))); }

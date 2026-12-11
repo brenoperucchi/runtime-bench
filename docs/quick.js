@@ -159,9 +159,9 @@
   };
 
   // One svg for the groups of one part of the chart, with its own scale.
-  function partSvg(m, part) {
+  function partSvg(m, part, side) {
     var def = m.def, n = m.rows.length, g = part.idx.length, left = 70, right = 16, top = 44, plotH = 300, bottom = 40, gap = 6, barW = 44, pad = 40;
-    var W = Math.max(960, left + right + g * (n * barW + (n - 1) * gap + pad)), H = top + plotH + bottom;
+    var W = Math.max(side ? 340 : 960, left + right + g * (n * barW + (n - 1) * gap + pad)), H = top + plotH + bottom;
     var slot = (W - left - right) / g, barSize = Math.min(64, Math.max(14, Math.floor((slot - pad - (n - 1) * gap) / n)));
     var groupW = n * barSize + (n - 1) * gap, sc = Q.chartScale(part.max, plotH), y = function (v) { return top + plotH - sc.height(v); };
     var s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "class": "viz quick",
@@ -194,9 +194,15 @@
   }
   function chart(m) {
     var def = m.def, n = m.rows.length, host = $("chart"); host.textContent = "";
-    Q.chartParts(m).forEach(function (part) {
-      if (part.title) host.append(el("h3", part.title, "q-chartpart"));
-      host.append(partSvg(m, part));
+    var parts = Q.chartParts(m), side = parts.length > 1;
+    host.className = "q-chart" + (side ? " q-sidebyside" : "");
+    parts.forEach(function (part) {
+      var box = el("div", null, "q-partbox");
+      var s = partSvg(m, part, side);
+      if (side) box.setAttribute("style", "flex:" + s.getAttribute("viewBox").split(" ")[2] + " 1 0");       // widths in proportion to the drawing: both charts share one pixel scale
+      if (part.title) box.append(el("h3", part.title, "q-chartpart"));
+      box.append(s);
+      host.append(box);
     });
     var lg = $("legend"); lg.textContent = "";
     docs.forEach(function (d, i) { var it = el("span", null, "lg"); it.append(el("i", null, "sw b" + i), document.createTextNode(label(d, i) + (sel[i] === state.base && n > 1 ? " (baseline)" : ""))); lg.append(it); });
