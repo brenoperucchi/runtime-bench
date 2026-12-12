@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine advisor · runtime-bench</title>
+<meta name="description" content="Pick a model, GPU, VRAM, OS and priority: engines ranked from measured results, each card anchored to one machine setup.">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="quick">
+<header>
+  <div class="wrap">
+    <div class="q-top">
+      <h1>Engine advisor</h1>
+      <p class="lede" id="subtitle">Which engine is fastest for your hardware? Each card is one machine setup, never a mix of GPUs.</p>
+    </div>
+    <nav>
+      <a href="index.html">Quick view</a>
+      <a href="advisor.html">Advisor</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="https://github.com/brenoperucchi/runtime-bench/blob/main/docs/PROTOCOL.md">Protocol</a>
+      <a href="submit.html">Submit a result</a>
+      <a href="https://github.com/brenoperucchi/runtime-bench">Source</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="q-card q-controls adv-controls" id="controls">
+    <label>Model <select id="in-model"></select></label>
+    <label>GPU <select id="in-gpu"></select></label>
+    <label>VRAM <select id="in-vram"></select></label>
+    <label>OS <select id="in-os"></select></label>
+    <label>Backend <select id="in-backend"></select></label>
+    <label>Priority <select id="in-priority"></select></label>
+  </section>
+  <p class="q-inline" id="status" role="status"></p>
+  <p class="q-inline" id="unmeasured" hidden></p>
+  <div class="adv-cards" id="cards"></div>
+</main>
+<footer class="wrap">
+  <p>Everything here is read from <code>data.json</code>, built from result files that passed the public validator. Speeds from different protocols are not always measured the same way: open the run before comparing across them.</p>
+</footer>
+<script src="advisor-logic.js"></script>
+<script src="advisor.js"></script>
+</body>
+</html>

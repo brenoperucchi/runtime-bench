@@ -371,3 +371,14 @@ table.compare .delta.failed { color: var(--bad); }
 .quick .q-sidebyside { display: flex; gap: 20px; align-items: flex-end; min-width: 760px; }
 .quick .q-sidebyside .q-partbox { min-width: 0; }
 .quick .q-sidebyside svg.quick { min-width: 0; }
+.quick .adv-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-top: 12px; }
+.quick .adv-card { margin: 0; }
+.quick .adv-head { display: flex; align-items: baseline; gap: 10px; }
+.quick .adv-head h3 { margin: 0; font-size: 1.15rem; }
+.quick .adv-rank { color: var(--accent); font-weight: 700; }
+.quick .adv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.quick .adv-metric { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.quick .adv-mlabel { color: var(--muted); }
+.quick .adv-mvalue { font-weight: 600; text-align: right; }
+.quick .adv-mvalue.muted { color: var(--muted); font-weight: 400; }
+.quick .adv-links { display: flex; gap: 16px; margin: 8px 0 0; font-size: .88rem; }
